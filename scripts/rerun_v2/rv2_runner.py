@@ -1,4 +1,4 @@
-"""Serial, resume-safe, RAM-guarded job runner for the clean-outer v2 rerun.
+"""Serial, resume-safe, RAM- and GPU-guarded job runner for the clean-outer v2 rerun.
 
 Launch DETACHED (WMI Win32_Process.Create) so it survives the Claude session, e.g. from PowerShell:
     Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
@@ -7,17 +7,25 @@ Launch DETACHED (WMI Win32_Process.Create) so it survives the Claude session, e.
 
 Rules (handoff section 8 + this machine's constraints):
   * strictly one job at a time (two concurrent jobs have hung this PC);
-  * before each job wait until free host RAM >= --min-free-ram-gb (and, optionally, until the given
-    PIDs -- e.g. another training job -- have exited);
+  * before each job wait until
+      (a) no FOREIGN pure-compute GPU process (nvidia-smi type "C", i.e. another training job; desktop
+          "C+G" apps are ignored) and no process whose command line matches --wait-cmdline has been seen
+          for --gpu-quiet-minutes,
+      (b) the --wait-pids have exited (first job only), and
+      (c) free host RAM >= --min-free-ram-gb.
+    Waiting on fixed PIDs alone failed on 2026-11-20: the other job's launcher started a new run under new
+    PIDs as the old ones exited, the first extractor fit shared the GPU and ran out of GPU memory;
+  * foreign GPU work that appears DURING a job is recorded in the status file (nothing is killed);
   * a non-zero exit stops the runner (fail-fast); a job's own DONE records make re-runs resume;
   * create outputs/rerun_cleanouter_v2/logs/STOP to halt cleanly before the next job.
-Status: outputs/rerun_cleanouter_v2/logs/RUNNER_STATUS.json (rewritten after every job).
+Status: outputs/rerun_cleanouter_v2/logs/RUNNER_STATUS.json (rewritten while waiting and after every job).
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -30,6 +38,9 @@ import rv2_common as C  # noqa: E402
 LOGS = C.OUT / "logs"
 STATUS = LOGS / "RUNNER_STATUS.json"
 STOPFILE = LOGS / "STOP"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# one row of nvidia-smi's process table: | GPU GI CI PID TYPE NAME MEMORY |
+NVSMI_ROW = re.compile(r"^\|\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(C\+G|C|G)\s+(.*?)\s+\S+\s*\|$")
 
 
 def stage_jobs(stage: str):
@@ -76,6 +87,46 @@ def pid_alive(ident) -> bool:
         return False
 
 
+def own_pids() -> set:
+    """The runner and every descendant (its jobs and their workers) -- never counted as foreign."""
+    import psutil
+    me = psutil.Process(os.getpid())
+    try:
+        return {me.pid} | {c.pid for c in me.children(recursive=True)}
+    except psutil.Error:
+        return {me.pid}
+
+
+def foreign_gpu_work(patterns) -> list:
+    """Foreign pure-compute GPU processes plus processes whose command line contains a --wait-cmdline
+    pattern.  An nvidia-smi failure counts as busy (conservative: never start on an unknown GPU state)."""
+    import psutil
+    mine = own_pids()
+    found = []
+    try:
+        out = subprocess.run(["nvidia-smi"], capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW)
+        if out.returncode != 0:
+            found.append(f"nvidia-smi exit {out.returncode}")
+        else:
+            for line in out.stdout.splitlines():
+                m = NVSMI_ROW.match(line)
+                if m and m.group(2) == "C" and int(m.group(1)) not in mine:
+                    found.append(f"GPU compute pid {m.group(1)} {m.group(3)}")
+    except (OSError, subprocess.SubprocessError) as e:
+        found.append(f"nvidia-smi failed: {e!r}")
+    if patterns:
+        for p in psutil.process_iter(["pid", "cmdline"]):
+            try:
+                if p.info["pid"] in mine:
+                    continue
+                cmd = " ".join(p.info["cmdline"] or [])
+            except (psutil.Error, TypeError):
+                continue
+            if any(pat in cmd for pat in patterns):
+                found.append(f"cmdline pid {p.info['pid']} {cmd[:120]}")
+    return found
+
+
 def write_status(st: dict) -> None:
     LOGS.mkdir(parents=True, exist_ok=True)
     tmp = STATUS.with_suffix(".tmp")
@@ -83,13 +134,45 @@ def write_status(st: dict) -> None:
     os.replace(tmp, STATUS)
 
 
+def gate(st: dict, name: str, a, patterns, last_seen: float):
+    """Block until the GPU has been free of foreign work for the quiet window and RAM suffices.
+    Returns the updated last-seen time, or None when halted (STOP file or max wait)."""
+    t_wait = time.time()
+    while True:
+        busy = foreign_gpu_work(patterns)
+        now = time.time()
+        if busy:
+            last_seen = now
+        quiet = (now - last_seen) / 60
+        ram = C.free_ram_gb()
+        if not busy and quiet >= a.gpu_quiet_minutes and ram >= a.min_free_ram_gb and not STOPFILE.exists():
+            return last_seen
+        if STOPFILE.exists():
+            st["state"] = f"STOP file present; halted before {name}"; write_status(st); return None
+        if busy:
+            st["state"] = f"waiting before {name}: other GPU work ({'; '.join(busy[:3])})"
+        elif quiet < a.gpu_quiet_minutes:
+            st["state"] = f"waiting before {name}: GPU quiet {quiet:.0f} of {a.gpu_quiet_minutes:.0f} min"
+        else:
+            st["state"] = f"waiting before {name}: free RAM {ram:.1f} GB < {a.min_free_ram_gb} GB"
+        st["last_check"] = C.now_utc(); write_status(st)
+        if now - t_wait > a.max_wait_hours * 3600:
+            st["state"] = f"stopped: waited {a.max_wait_hours} h before {name}"; write_status(st); return None
+        time.sleep(60)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stages", required=True, help="comma list, run in order")
     ap.add_argument("--min-free-ram-gb", type=float, default=4.0)
+    ap.add_argument("--gpu-quiet-minutes", type=float, default=15.0,
+                    help="foreign GPU work must have been absent this long before a job starts")
+    ap.add_argument("--wait-cmdline", default="",
+                    help="comma list of substrings; any process whose command line contains one counts as GPU work")
     ap.add_argument("--wait-pids", default="", help="comma list of PIDs that must exit before the first job")
     ap.add_argument("--max-wait-hours", type=float, default=96.0)
     a = ap.parse_args()
+    patterns = [x.strip() for x in a.wait_cmdline.split(",") if x.strip()]
     LOGS.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     # A WMI-launched process has no console: keep the runner's own output (incl. any traceback) on disk.
@@ -97,7 +180,8 @@ def main() -> int:
     sys.stdout = sys.stderr = console
     print(f"runner pid={os.getpid()} args={vars(a)} git={C.git_info()['commit']}", flush=True)
     st = {"runner_pid": os.getpid(), "started": C.now_utc(), "stages": a.stages, "state": "starting",
-          "jobs": [], "min_free_ram_gb": a.min_free_ram_gb}
+          "jobs": [], "min_free_ram_gb": a.min_free_ram_gb, "gpu_quiet_minutes": a.gpu_quiet_minutes,
+          "wait_cmdline": patterns}
     write_status(st)
     waits = [proc_identity(int(x)) for x in a.wait_pids.split(",") if x.strip()]
     st["wait_pids"] = [{"pid": p, "create_time": c} for p, c in waits]
@@ -107,30 +191,38 @@ def main() -> int:
         if STOPFILE.exists() or time.time() - t_wait > a.max_wait_hours * 3600:
             st["state"] = "stopped while waiting"; write_status(st); return 3
         time.sleep(120)
+    last_seen = time.time()          # the first job always waits one full quiet window
     for stage in [s.strip() for s in a.stages.split(",") if s.strip()]:
         for name, cmd in stage_jobs(stage):
-            t_wait = time.time()
-            while C.free_ram_gb() < a.min_free_ram_gb:
-                st["state"] = f"waiting for RAM before {name} (free {C.free_ram_gb():.1f} GB)"; write_status(st)
-                if STOPFILE.exists() or time.time() - t_wait > a.max_wait_hours * 3600:
-                    st["state"] = f"stopped waiting for RAM before {name}"; write_status(st); return 3
-                time.sleep(60)
-            if STOPFILE.exists():
-                st["state"] = f"STOP file present; halted before {name}"; write_status(st); return 3
+            last_seen = gate(st, name, a, patterns, last_seen)
+            if last_seen is None:
+                return 3
             log = LOGS / f"{stamp}_{name}.log"
             job = {"name": name, "stage": stage, "cmd": " ".join(map(str, cmd)), "log": str(log),
                    "start": C.now_utc(), "free_ram_gb_at_start": round(C.free_ram_gb(), 2)}
             st["jobs"].append(job); st["state"] = f"running {name}"; write_status(st)
             t0 = time.time()
             with open(log, "w", encoding="utf-8") as f:
-                p = subprocess.run([str(c) for c in cmd], cwd=str(C.ROOT), stdout=f, stderr=subprocess.STDOUT,
-                                   stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                                   env=dict(os.environ, PYTHONUNBUFFERED="1"))
-            job.update({"end": C.now_utc(), "exit": p.returncode, "minutes": round((time.time() - t0) / 60, 1)})
+                p = subprocess.Popen([str(c) for c in cmd], cwd=str(C.ROOT), stdout=f, stderr=subprocess.STDOUT,
+                                     stdin=subprocess.DEVNULL, creationflags=NO_WINDOW,
+                                     env=dict(os.environ, PYTHONUNBUFFERED="1"))
+                while True:
+                    try:
+                        rc = p.wait(timeout=120)
+                        break
+                    except subprocess.TimeoutExpired:
+                        busy = foreign_gpu_work(patterns)
+                        if busy:
+                            last_seen = time.time()
+                            seen = job.setdefault("foreign_gpu_work_during_job", [])
+                            if len(seen) < 20:
+                                seen.append(f"{C.now_utc()} {busy[0]}")
+                            write_status(st)
+            job.update({"end": C.now_utc(), "exit": rc, "minutes": round((time.time() - t0) / 60, 1)})
             write_status(st)
-            if p.returncode != 0:
-                st["state"] = f"FAILED at {name} (exit {p.returncode}); runner stopped"; write_status(st)
-                return p.returncode
+            if rc != 0:
+                st["state"] = f"FAILED at {name} (exit {rc}); runner stopped"; write_status(st)
+                return rc
     st["state"] = "all requested stages complete"; st["finished"] = C.now_utc(); write_status(st)
     return 0
 
