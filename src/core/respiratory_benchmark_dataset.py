@@ -9,6 +9,7 @@ fallbacks to reduce friction while the data pipeline is being consolidated.
 from __future__ import annotations
 
 import json
+import os
 from collections import Counter
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -112,8 +113,15 @@ class RespiratoryBenchmarkDataset(Dataset):
             manifest_file = Path(manifest_path)
             with open(manifest_file, "r", encoding="utf-8") as handle:
                 manifest_entries = json.load(handle)
+            # Opt-in fail-fast mode (rerun_cleanouter_v2): a manifest entry without its signal file is an
+            # error instead of a silently dropped child. Default behaviour is unchanged.
+            strict = os.environ.get("PRISM_STRICT_SIGNALS", "") == "1"
             for entry in manifest_entries:
                 sig_path = self.signal_dir / signal_filename_from_entry(entry)
+                if strict and not sig_path.exists():
+                    raise FileNotFoundError(
+                        f"PRISM_STRICT_SIGNALS=1: signal missing for manifest entry "
+                        f"{entry.get('subject_id')}/{entry.get('video_id')}: {sig_path}")
                 if sig_path.exists():
                     record = dict(entry)
                     record["dataset"] = canonical_dataset_name(record.get("dataset", "unknown"))
