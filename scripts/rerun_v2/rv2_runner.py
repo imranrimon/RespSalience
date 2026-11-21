@@ -62,6 +62,16 @@ def stage_jobs(stage: str):
                 [(f"prism_seed{s}", [C.PY, f"{S}/rv2_prism.py", "--seed", s]) for s in (43, 44, 45, 46, 47)])
     if stage == "motion_index":        # analysis_protocol_addendum_A2.yaml A2.2: label-free motion features (CPU, I/O)
         return [("motion_index", [C.PY, f"{S}/rv2_motion_index.py"])]
+    if stage == "loso_extractors":     # analysis_protocol_addendum_A3.yaml: leave-one-site-out extractors
+        return [(f"extractor_loso_{s}", [C.PY, f"{S}/rv2_extractor_loso.py", "--site", s]) for s in ("CC", "ICMH", "UHC")]
+    if stage == "gate_loso":
+        return [("gate_loso", [C.PY, f"{S}/rv2_signal_gate_loso.py"])]
+    if stage == "loso_models":
+        return [("salience_loso", [C.PY, f"{S}/rv2_train_loso.py"]), ("prism_loso", [C.PY, f"{S}/rv2_prism_loso.py"])]
+    if stage == "pretrain_models":     # analysis_protocol_addendum_A4.yaml: NCHSDB windows -> pretraining -> 30 fine-tunes
+        return [("nchsdb_windows", [C.PY, f"{S}/rv2_nchsdb_windows.py"]),
+                ("pretrain_nchsdb", [C.PY, f"{S}/rv2_pretrain_nchsdb.py"]),
+                ("salience_pretrained", [C.PY, f"{S}/rv2_train_pretrained.py"])]
     if stage == "inner_extractors":
         return [(f"extractor_outer{k}_inner{j}", [C.PY, f"{S}/rv2_extractor.py", "--outer", k, "--inner", j])
                 for k in range(C.N_FOLDS) for j in range(C.N_INNER)]

@@ -1,0 +1,39 @@
+# Addendum A3 to analysis_protocol_frozen.yaml (after A1, A2) — SECONDARY / EXPLORATORY: leave-one-site-out.
+# Requested by the paper team on 2026-11-21 and committed to git BEFORE any clean rerun prediction existed
+# (evidence: outputs/rerun_cleanouter_v2/addendum_A3/preregistration_check.json).
+# Motivation: the study has no external cohort; holding out each recruitment site in turn is the closest available
+# test of transport across settings (an ICLR 2027 submission, SleepXA, judged its models on held-out cohorts).
+#
+# Rules (as A1/A2): nothing here changes the frozen primary model or any frozen/A1/A2 analysis; A3_loso p-values are
+# BH-adjusted within their own family; statistics conventions inherited (10,000 subject-bootstrap replicates,
+# numpy default_rng(20261120), percentile 95% CIs, paired fast DeLong).
+# Code: rv2_loso.py (splits, frozen), rv2_extractor_loso.py, rv2_signal_gate_loso.py, rv2_train_loso.py,
+#       rv2_prism_loso.py, rv2_addendum_a3.py. The frozen extractor, gate and trainer code paths are reused unchanged
+#       (the wrappers swap only the scope resolver / expected sets / fit plan).
+addendum_id: A3
+frozen_utc: "2026-11-21T14:46:58Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  A1: "analysis_protocol_addendum_A1.yaml (sha256 4e4cc08a..., commit 28e2521)"
+  A2: "analysis_protocol_addendum_A2.yaml (sha256 811309da..., commit 87a1e17)"
+
+splits:
+  sites: [CC, ICMH, UHC]                # 103 / 137 / 92 children; 12 / 42 / 30 tachypneic
+  frozen_file: "outputs/rerun_cleanouter_v2/loso_split_manifest.csv (sha256 87e7bcfa..., loso_split_freeze.json)"
+  rule: "held-out site s = test; pool = the other two sites; extr_mon = first round(0.15 n) of each age band x tachypnea stratum of the pool ordered by SHA-256('rv2-loso-v1|s|subject_id'); extr_opt = rest of the pool"
+  sizes: {CC: "opt 194 / mon 35 / test 103", ICMH: "opt 166 / mon 29 / test 137", UHC: "opt 205 / mon 35 / test 92"}
+  case_mix_warning: "sites differ in age mix: CC has no <2-month infants and 12 positives; ICMH holds 29 of the 38 <2-month infants; holding out ICMH leaves 9 <2-month training infants (1 positive)"
+
+models:
+  extractor: "one EfficientPhys per held-out site, the frozen extractor recipe (final-epoch weights), optimisation = extr_opt, monitoring = extr_mon, extraction = all 332 -> data/pedrr_signals_learned_loso/loso_{s}/; gate rv2_signal_gate_loso.py must PASS before any model trains"
+  respsalience: "frozen primary recipe, trained on the whole pool (extr_opt + extr_mon), predicting site s; seeds 0-5; ensemble = mean tachy_score and mean pred_rr over seeds (18 fits)"
+  prism: "frozen main332 recipe, seed 42, train = extr_opt, val = extr_mon (checkpoint selection on val MAE), test = site s (3 fits)"
+  not_done: "no nested operating point, triage or interval under LOSO (inner site-held-out extractors would add 12 fits, about 42 h); decisions are the fixed WHO rate rule only"
+
+analyses:
+  metrics: "for the LOSO RespSalience ensemble, LOSO PRISM, and the frozen random-CV E and P42 on the same children: AUROC (bootstrap CI), AUPRC, RR MAE, WHO-rule sensitivity/specificity (bootstrap CIs); per held-out site (resampling within the site), pooled over the three held-out sites (all 332), and per age band of the pooled held-out predictions"
+  tests: "LOSO RespSalience vs LOSO PRISM, paired DeLong + bootstrap CI, per held-out site (3) + pooled (1)"
+  family: "A3_loso (4 tests), MDE80 beside each (A2.1 method)"
+  transportability: "same children, site-held-out minus random-CV training: Delta AUROC and Delta MAE with paired bootstrap CIs, for RespSalience and for PRISM (descriptive, no test)"
+  seed_spread: "per-seed LOSO AUROC and MAE"
+  reading_rule: "site-level estimates are imprecise (CC: 12 positives) and confounded with case mix; the pooled held-out AUROC is the summary of transport, and a site-held-out loss is read together with that site's age mix"

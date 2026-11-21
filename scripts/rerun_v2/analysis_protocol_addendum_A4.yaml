@@ -1,0 +1,39 @@
+# Addendum A4 to analysis_protocol_frozen.yaml (after A1-A3) — SECONDARY / EXPLORATORY: pretrained vs from-scratch.
+# Requested by the paper team on 2026-11-21 and committed to git BEFORE any clean rerun prediction existed
+# (evidence: outputs/rerun_cleanouter_v2/addendum_A4/preregistration_check.json).
+# Motivation: an ICLR 2027 submission (SleepXA) showed pretrained physiological encoders beating architecture-matched
+# scratch training; our encoder trains from scratch on ~265 children per fold and in-cohort SSL was inert.
+#
+# Rules (as A1-A3): the frozen primary model and every frozen/A1-A3 analysis are unchanged; whatever A4 shows, the
+# primary stays the from-scratch model (switching after seeing outer-test results would be selection on test).
+# A4_pretrain p-values are BH-adjusted within their own family with MDE80 (A2.1) beside each.
+# Code: rv2_nchsdb_windows.py, rv2_pretrain_nchsdb.py, rv2_train_pretrained.py, rv2_addendum_a4.py.
+addendum_id: A4
+frozen_utc: "2026-11-21T14:46:58Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  A1: "sha256 4e4cc08a..., commit 28e2521"
+  A2: "sha256 811309da..., commit 87a1e17"
+  A3: "analysis_protocol_addendum_A3.yaml (same commit as this file)"
+
+pretraining_data:
+  source: "the 70 NCHSDB nights already on disk (data/nchsdb/Sleep_Data, PhysioNet nch-sleep 3.1.0, infant polysomnography; 35 GB). CHAT is not used (needs an NSRR data request). No Pediatric-RR data is read, so pretraining cannot leak into the evaluation"
+  channels: "thoracic belt ('Resp Thoracic' in 55 nights, 'Resp Chest' in 15) as the input; abdominal belt only to validate labels"
+  windows: "25 Hz (resample_poly), non-overlapping 115.2 s windows; artifact gate: non-zero SD and <= 10% of 2-s blocks with SD < 1% of the window median"
+  labels: "for f in {1.0, 1.25, 1.5, 1.75, 2.0}: Welch peak (0.10-1.70 Hz) of the first round(1440 f) samples of each belt; valid iff thoracic and abdominal peaks agree within 3 bpm and thoracic SNR >= 5; label = f x mean of the two, kept only within 6-88 bpm"
+  why_compression: "sleeping-infant rates (median ~44 bpm in the test nights) sit below much of the tachypnea range; compressing a window by f multiplies its true rate by exactly f, so f up to 2 extends pretraining rates to ~88 bpm"
+
+pretraining:
+  model: "train_resp_salience_ssl.Encoder + SalHead (identical architecture to the primary), BCE on RS.gauss targets, RS.prep inputs"
+  split: "nights ordered by SHA-256('rv2-nchsdb-v1|record'): first 60 train, rest monitored (MAE at f = 1; monitoring only)"
+  schedule: "per epoch each training window once at one factor (f = 1 with probability 0.5 when valid, else uniform over its valid factors); input = first round(1440 f) samples linearly resampled to 1440; Adam lr 1e-3, weight decay 1e-4, batch 64, 20 epochs, final-epoch weights, RS.set_seed(0), default_rng(0)"
+  runs: "one pretraining run, shared by all folds (it never sees Pediatric-RR)"
+
+fine_tuning:
+  rule: "for each outer fold and seed 0-5 (30 fits): RS.set_seed(seed), construct the network, load the pretrained encoder + head (checkpoint hash verified), then exactly the primary recipe (same subjects and signals, 70 epochs, Adam 1e-3, wd 1e-4, batch 16, final weights, same read-out). Same seed = same batch order as the primary, so the primary is the architecture- and schedule-matched from-scratch control"
+
+analyses:
+  test: "pretrained 6-seed ensemble vs from-scratch primary ensemble, paired DeLong + bootstrap CI, pooled + 3 age bands"
+  family: "A4_pretrain (4 tests), MDE80 beside each"
+  descriptive: "Delta MAE with paired bootstrap CI (pooled + bands); WHO-rule sensitivity; per-seed AUROC/MAE and per-seed Delta AUROC; two-level (seed then subject) bootstrap CI of the pooled Delta AUROC; pretraining monitor MAE"
+  reading_rule: "a gain counts only if the pooled DeLong test survives BH and the two-level CI excludes 0; a null is read with its MDE80. The contact-belt -> video-flow domain gap is a stated limitation either way"
