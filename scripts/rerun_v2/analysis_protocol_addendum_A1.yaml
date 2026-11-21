@@ -1,0 +1,87 @@
+# Addendum A1 to analysis_protocol_frozen.yaml — SECONDARY / EXPLORATORY analyses.
+# Requested by the paper team on 2026-11-21 and committed to git BEFORE any clean rerun prediction existed
+# (evidence: outputs/rerun_cleanouter_v2/addendum_A1/preregistration_check.json, written right after the commit).
+# Motivation: evaluation discipline of an ICLR 2027 submission (C3L, "Credit Where the Cut Happens"): isolate each
+# source of gain with a control that holds everything else fixed, charge each error to the stage that caused it,
+# and report seed variance for every trained system.
+#
+# Rules:
+#   * Nothing here changes the frozen primary model, the frozen F1-F6 families or their reporting. Every frozen
+#     result is reported unchanged whatever these analyses show.
+#   * Every p-value here is BH-adjusted within its own A1_* family and labelled exploratory.
+#   * Statistics conventions are inherited from analysis_protocol_frozen.yaml unless stated (10,000 subject-bootstrap
+#     replicates, numpy default_rng(20261120), percentile 95% CIs, paired fast DeLong, exact McNemar).
+#   * Code: scripts/rerun_v2/rv2_addendum.py (analysis), rv2_train_reghead.py (A1.5 model), rv2_prism.py --seed (A1.6).
+addendum_id: A1
+frozen_utc: "2026-11-21T13:35:54Z"
+parent_protocol: outputs/rerun_cleanouter_v2/analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)
+
+definitions:
+  E: "clean RespSalience primary 6-seed ensemble (seeds 0-5): mean of per-seed tachy_score and, separately, of per-seed pred_rr_bpm"
+  rate_margin: "pred_rr_bpm - threshold_bpm (continuous score of a rate estimate; within one age band it ranks like pred_rr_bpm)"
+  P42: "clean PRISM, seed 42 (frozen Report A comparator)"
+  R: "regression-head control 6-seed ensemble (A1.5): mean of per-seed pred_rr_bpm"
+
+A1.1_readout_isolation:                 # item 1: same model, two scores
+  question: "with the trained weights held fixed, does scoring by distribution mass above the WHO threshold rank children better than scoring by the distribution's mean rate?"
+  score_a: "E tachy_score"
+  score_b: "E rate_margin"
+  test: "paired DeLong; paired bootstrap CI of AUROC(a) - AUROC(b); pooled + 3 age bands"
+  family: "A1_readout (4 tests)"
+  also: "per-seed AUROC(tachy_score_s) - AUROC(rate_margin_s), s = 0..5 (descriptive)"
+
+A1.2_failure_table:                     # item 2: one cause per missed tachypneic child
+  population: "tachypneic children (gt_tachy = 1, n = 84)"
+  decision_rules:
+    - "E nested operating point (op_positive in nested_decisions_full_6seed.csv)   <- primary"
+    - "E WHO rate rule (pred_rr_bpm >= threshold_bpm)"
+    - "R WHO rate rule"
+    - "P42 WHO rate rule"
+  flags:                                # computed once per child, independent of any model
+    off_grid: "gt_rr_bpm > 90 (above the 6-90 bpm salience grid)"
+    extractor_miss: "the child's own outer-test-fold clean flow signal has NO detectable peak at the true rate under the frozen spectral rule (acquisition_limit_probe.analyse_signal, band 0.15-1.80 Hz, tolerance max(0.10 x true, 3 bpm): any_peak_at_true = False), or the true rate lies outside the band"
+    extractor_weak: "detectable peak exists but is not among the 3 strongest in-band peaks (in_top_k = False)  <- sensitivity column only"
+    borderline_reference: "|gt_rr_bpm - threshold_bpm| <= 2 bpm"
+  cause_precedence: "off_grid > extractor_miss > borderline_reference > readout_miss (readout_miss = none of the other flags)"
+  report: "per rule: missed positives by assigned cause; full flag cross-tabulation of the missed positives (so the precedence can be undone); the read-out miss rate = readout misses / coverable positives, coverable = tachypneic, not off_grid, no extractor_miss, not borderline_reference, with an exact Clopper-Pearson 95% CI; also SNR at the true rate"
+  strict_variant: "sensitivity analysis, reported beside the primary: extractor_weak is also charged to the extractor (cause_strict) and excluded from the coverable set (strict read-out miss rate). Reason: the primary any-peak rule is lenient (on legacy stand-in flow it flagged 0 of 84 tachypneic children), so the strict variant shows how much of the read-out share depends on it"
+  tests: none (descriptive)
+
+A1.3_two_level_bootstrap:               # item 3: training-seed variance inside the headline intervals
+  comparisons: ["F1 pooled: E vs P42", "A1.1 pooled", "A1.5 pooled rungs", "A1.6 pooled: E vs PRISM 6-seed ensemble"]
+  procedure: "fresh numpy default_rng(20261120) per comparison; draw, in this order: seed indices for system A (B x n_seeds_A, with replacement), seed indices for system B (only if B is a different multi-seed system; scores from the same system share A's draw), then subject indices (B x n); per replicate the ensemble is the mean over the drawn seeds; AUROC on the drawn subjects"
+  replicates: 10000
+  report: "percentile 95% CI next to the frozen one-level CI; no p-value"
+  note: "a single-seed system contributes no seed variance (P42); that is why A1.6 exists"
+
+A1.4_borderline_sensitivity:            # item 4: reference-standard noise band
+  exclusion: "|gt_rr_bpm - threshold_bpm| <= 2 bpm  (labels-only count at freeze: 33 children, 17 tachypneic; remaining 299 / 67)"
+  report: "AUROC, AUPRC, WHO-rule and nested-operating-point sensitivity/specificity for E, P42 and R on the remaining children; widths 1 and 3 bpm descriptively (counts at freeze: 16/10 and 45/22)"
+  test: "E vs P42 pooled Delta AUROC on the remaining children (paired DeLong + bootstrap CI)"
+  family: "A1_borderline (1 test)"
+  primary_unchanged: "all primary results stay on the full reference-labelled cohort"
+
+A1.5_regression_head_control:           # item 5: component ladder
+  model: "train_resp_salience_ssl.Encoder (imported unchanged) + scalar head (AdaptiveAvgPool1d(1) -> Linear(128, 1), no sigmoid)"
+  target: "gt_rr_bpm z-scored with the fit's own training-set mean and SD (ddof 0); prediction de-standardised"
+  loss: "L1"
+  identical_to_primary: "training/prediction subjects (outer-training -> outer test, fold-specific clean flow), RS.prep, Adam lr 1e-3, weight decay 1e-4, batch 16, 70 epochs, final-epoch weights, RS.set_seed(seed, deterministic=True) immediately before model construction, seeds 0-5, 5 outer folds = 30 fits"
+  outputs: "outputs/rerun_cleanouter_v2/models/reghead/outer{k}/seed{s}/ (tachy_score left empty: a regression model has no distributional score)"
+  ladder:
+    R0: "R, score = rate_margin, decision = WHO rate rule"
+    R1: "E, score = rate_margin (distribution mean), decision = WHO rate rule      R1 - R0 isolates the training target/objective"
+    R2: "E, score = tachy_score                                                 R2 - R1 isolates the read-out (= A1.1)"
+    R3: "E, nested per-band cut-off on tachy_score                              R3 vs WHO rule = frozen F4 (reported, not retested)"
+  tests: "paired DeLong + bootstrap CI for R1 vs R0 and R2 vs R0, pooled + 3 bands"
+  family: "A1_ladder (8 tests)"
+  descriptive: "AUROC with CI, RR MAE, WHO-rule sensitivity/specificity per rung; per-seed AUROC and MAE for R (seed spread)"
+
+A1.6_six_seed_prism:                    # item 6: seed variance of the comparator
+  seeds: [42, 43, 44, 45, 46, 47]       # 42 = the frozen Report A run, reused (not retrained); 43-47 new
+  recipe: "identical to prism_config_frozen.yaml except --seed s passed to BOTH pretrain_prism_breath.py and train_prism_breath.py; same fold-specific signals, manifests, checkpoint criterion"
+  outputs: "outputs/rerun_cleanouter_v2/prism_clean_seeds/seed{s}/fold{k}/ (seed 42 stays in prism_clean/)"
+  ensemble: "PRISM-6 = mean over the six seeds of tachy_score and, separately, of pred_rr_bpm (same rule as E)"
+  report: "per-seed PRISM AUROC/MAE (mean +- SD, min-max); PRISM-6 metrics; E vs each single PRISM seed (descriptive)"
+  test: "E vs PRISM-6, paired DeLong + bootstrap CI, pooled + 3 bands"
+  family: "A1_prism6 (4 tests)"
+  relation_to_F1: "F1 (E vs P42) stays the pre-specified Report A comparison and is reported unchanged; A1.6 adds the ensemble-matched comparison the frozen protocol said could not be claimed without it"

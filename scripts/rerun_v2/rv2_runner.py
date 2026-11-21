@@ -57,6 +57,9 @@ def stage_jobs(stage: str):
                 ("salience_repeat", [C.PY, f"{S}/rv2_train_salience.py", "--role", "repeat"]),
                 ("salience_matched85", [C.PY, f"{S}/rv2_train_salience.py", "--role", "matched85"]),
                 ("prism_clean", [C.PY, f"{S}/rv2_prism.py"])]
+    if stage == "addendum_models":     # analysis_protocol_addendum_A1.yaml: A1.5 regression head, A1.6 PRISM seeds
+        return ([("reghead", [C.PY, f"{S}/rv2_train_reghead.py"])] +
+                [(f"prism_seed{s}", [C.PY, f"{S}/rv2_prism.py", "--seed", s]) for s in (43, 44, 45, 46, 47)])
     if stage == "inner_extractors":
         return [(f"extractor_outer{k}_inner{j}", [C.PY, f"{S}/rv2_extractor.py", "--outer", k, "--inner", j])
                 for k in range(C.N_FOLDS) for j in range(C.N_INNER)]
