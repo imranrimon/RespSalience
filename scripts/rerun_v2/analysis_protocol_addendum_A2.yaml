@@ -1,0 +1,39 @@
+# Addendum A2 to analysis_protocol_frozen.yaml (after addendum A1) — SECONDARY / EXPLORATORY.
+# Requested by the paper team on 2026-11-21 and committed to git BEFORE any clean rerun prediction existed
+# (evidence: outputs/rerun_cleanouter_v2/addendum_A2/preregistration_check.json, written right after the commit).
+# Motivation: evaluation habits of an ICLR 2027 submission (STRUM): report each test's smallest detectable effect,
+# and control for movement leaking into the physiological signal the model reads.
+#
+# Rules (as A1): nothing here changes the frozen primary model, F1-F6 or A1; no new p-values are produced; statistics
+# conventions are inherited (10,000 subject-bootstrap replicates, numpy default_rng(20261120), percentile 95% CIs).
+# Code: scripts/rerun_v2/rv2_addendum_a2.py (analysis) and rv2_motion_index.py (motion features).
+addendum_id: A2
+frozen_utc: "2026-11-21T14:29:24Z"
+parent_protocols:
+  frozen: "outputs/rerun_cleanouter_v2/analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  A1: "scripts/rerun_v2/analysis_protocol_addendum_A1.yaml (sha256 4e4cc08a..., commit 28e2521)"
+
+A2.1_minimum_detectable_effect:
+  scope: "every hypothesis test of the rerun: frozen F1-F6 and addendum A1_* (every row of paired_tests_outer.csv, paired_tests_nested.csv, paired_tests_spectral.csv, addendum_A1/paired_tests_addendum_outer.csv and addendum_A1/paired_tests_addendum_prism6.csv); computed once, after all of them exist"
+  definition: "MDE80 = the smallest true effect the same test, on the same children, detects with 80% power at two-sided alpha 0.05"
+  auroc_tests: "MDE80 = (z_0.975 + z_0.80) x SE = 2.8016 x SE, SE = sqrt of the DeLong structural-component variance of Delta AUROC on the observed paired scores, computed with the frozen compare_clinical_models arithmetic; the script re-derives each frozen p-value from this SE and STOPs on any mismatch, so the MDE always belongs to the reported test"
+  mcnemar_tests: "conditional exact: with D = observed discordant pairs fixed, the smallest |pi - 0.5| at which the exact two-sided binomial test (alpha 0.05) has power >= 0.80, reported on the scale of the test's difference in proportions, |2 pi - 1| x D / n; 'not detectable' when no pi reaches 0.80 (D <= 5 gives an empty rejection region)"
+  report: "addendum_A2/mde80_all_tests.csv: family, comparison, band, n, positives, observed difference, p, q, MDE80, flag underpowered_null = (p >= 0.05 and |observed| < MDE80)"
+  reading_rule: "a non-significant test is reported as 'no difference detected; effects smaller than MDE80 are not excluded', never as evidence of equivalence"
+
+A2.2_movement_leakage_control:
+  question: "could the tachypnea score track agitation or gross movement instead of breathing rate?"
+  motion_source: "the frozen extractor input cache (data/pedrr_learned_cache/full/PEDRR/4ab75932.../{subject}_{video}_input_{000-007}.npy; sizes checked against the P0 cache inventory): channel 2 = per-pixel coarse2fine optical-flow magnitude in the infant ROI resized to 96 x 96, 8 x 180 frames = the same 57.6 s window the extractor reads"
+  per_frame: "m(t) = mean flow magnitude over the 96 x 96 pixels (px/frame), t = 1..1440"
+  indices:
+    motion_burst_fraction: "fraction of frames with m(t) > 3 x median(m)   <- primary (episodic gross movement; scale-free, so less tied to breathing amplitude and video noise)"
+    motion_energy: "median(m) in px/frame   <- secondary (overall movement plus flow noise; partly tracks breathing, since faster breathing raises velocity)"
+  computation: "label-free and model-free, once, by rv2_motion_index.py into addendum_A2/motion_index.csv; no fitting"
+  analyses:                             # each index separately; all descriptive (CIs, no p-values)
+    index_alone: "AUROC of the index for gt_tachy with bootstrap CI; Spearman correlation of the index with gt_rr_bpm, with E tachy_score and with E pred_rr_bpm"
+    adjusted_auroc: "covariate-adjusted AUROC (Janes & Pepe 2008) of E, P42 and R within tertiles of the index: tertile cut points from the index over all 332 children; adjusted AUROC = sum over tertiles of w_s x AUROC_s, w_s proportional to positives_s x negatives_s; bootstrap CI and paired bootstrap CI of adjusted minus unadjusted AUROC"
+    residualised_score: "g(score) regressed by OLS on the index (intercept + index), AUROC of the residual, refitted inside every bootstrap replicate; g = logit(clip(score, 1e-6, 1 - 1e-6)) for E and P42, identity for R's rate margin; paired CI of residualised minus raw AUROC"
+    by_band: "the three analyses repeated within each age band (tertile cut points and residualisation fitted on all 332)"
+  systems: "E (primary), P42 and R (context); definitions as addendum A1"
+  reading_rule: "leakage is suggested only if the primary index alone discriminates tachypnea (AUROC CI excludes 0.5) AND E's adjusted or residualised AUROC falls below its unadjusted AUROC (paired CI excludes 0); otherwise report 'no evidence that movement explains the score'"
+  limitation: "a video-derived proxy, not an independent motion sensor; flow inside the ROI includes breathing itself, and ROI re-detection jumps add spurious flow"

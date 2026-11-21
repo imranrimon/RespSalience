@@ -60,6 +60,8 @@ def stage_jobs(stage: str):
     if stage == "addendum_models":     # analysis_protocol_addendum_A1.yaml: A1.5 regression head, A1.6 PRISM seeds
         return ([("reghead", [C.PY, f"{S}/rv2_train_reghead.py"])] +
                 [(f"prism_seed{s}", [C.PY, f"{S}/rv2_prism.py", "--seed", s]) for s in (43, 44, 45, 46, 47)])
+    if stage == "motion_index":        # analysis_protocol_addendum_A2.yaml A2.2: label-free motion features (CPU, I/O)
+        return [("motion_index", [C.PY, f"{S}/rv2_motion_index.py"])]
     if stage == "inner_extractors":
         return [(f"extractor_outer{k}_inner{j}", [C.PY, f"{S}/rv2_extractor.py", "--outer", k, "--inner", j])
                 for k in range(C.N_FOLDS) for j in range(C.N_INNER)]
