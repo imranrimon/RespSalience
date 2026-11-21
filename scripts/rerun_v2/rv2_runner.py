@@ -92,6 +92,10 @@ def main() -> int:
     a = ap.parse_args()
     LOGS.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
+    # A WMI-launched process has no console: keep the runner's own output (incl. any traceback) on disk.
+    console = open(LOGS / f"runner_console_{stamp}.log", "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stderr = console
+    print(f"runner pid={os.getpid()} args={vars(a)} git={C.git_info()['commit']}", flush=True)
     st = {"runner_pid": os.getpid(), "started": C.now_utc(), "stages": a.stages, "state": "starting",
           "jobs": [], "min_free_ram_gb": a.min_free_ram_gb}
     write_status(st)
