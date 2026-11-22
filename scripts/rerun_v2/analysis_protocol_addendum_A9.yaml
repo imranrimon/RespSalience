@@ -1,0 +1,53 @@
+# Addendum A9 to analysis_protocol_frozen.yaml (after A1-A8) — SECONDARY, DESCRIPTIVE: linear training-group attribution.
+# Requested by the paper team on 2026-11-22 ("add the attribution analysis only & build A9 before H1") and committed to
+# git BEFORE any clean RespSalience prediction existed, while the step driver held at H1 (evidence:
+# outputs/rerun_cleanouter_v2/addendum_A9/preregistration_check.json).
+# Question: on which groups of training infants (site x age band) does the frozen RespSalience's screening performance
+# depend? Method adapted from LinMix (Baniecki, Biecek & Pawelczyk, arXiv:2610.37390, NeurIPS 2026 workshop; its public
+# repository holds no code, so this is an independent implementation of its equations): proxy fits trained on vertex
+# mixes of the groups, a linear surrogate from mix to outcome, attributions from the surrogate.
+# Strict inner folds only: no outer-test child is used to train, evaluate or choose anything; no model is selected,
+# reweighted, retrained or proposed from A9; no p-values. The frozen RespSalience remains the primary result.
+# Code: scripts/rerun_v2/rv2_train_a9.py (proxy fits), scripts/rerun_v2/rv2_addendum_a9.py (analysis).
+addendum_id: A9
+frozen_utc: "2026-11-22T08:57:00Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  respsalience: "respsalience_config_frozen.yaml (network, target, optimiser, preprocessing, 70 epochs, final weights)"
+  A8: "analysis_protocol_addendum_A8.yaml, commit a895409"
+
+groups:
+  rule: "site x WHO age band (<2 mo, 2-12 mo, 12-60 mo) of the training infants; within a site, a cell with fewer than 10 infants in the full cohort of 332 joins the next older band of the same site (empty cells vanish)"
+  result_at_freeze: "CC <2 mo has 0 infants (no group); UHC <2 mo has 9 and joins UHC 2-12 mo. Seven groups (cohort counts): G1 CC 12-60 mo (83), G2 CC 2-12 mo (20), G3 ICMH 12-60 mo (23), G4 ICMH 2-12 mo (85), G5 ICMH <2 mo (29), G6 UHC 12-60 mo (54), G7 UHC <12 mo (38); the code re-derives the rule and STOPs if it no longer gives these seven"
+scopes: "the 20 strict inner folds (outer k = 0-4 x inner j = 0-3): training set = the model_train set of rv2_train_salience.fit_plan('inner', k, j) (198-200 infants; every group has >= 9 of them), evaluation set = its inner-validation children (66-67), signals of inner extractor outer{k}_inner{j}, inner P0 gate required, every fail-fast check of the frozen trainer"
+
+mix:
+  prior: "p_g = share of the scope's training infants in group g (the natural mix)"
+  caps: "u_g = min(1, 2 p_g) (kappa = 2: no group is sampled at more than twice its natural share)"
+  epoch_composition: "every epoch has exactly N = n_train examples (the frozen number of gradient steps); group g receives n_g examples by largest-remainder rounding of pi_g N (ties to group order); every infant of group g appears floor(n_g / size_g) times and n_g mod size_g further infants of g are drawn without replacement, fresh each epoch, from numpy default_rng([20261120, k, j, run]) (999 for the natural-mix check), leaving the model RNG untouched; the epoch's sorted example list is ordered by a persistent permutation shuffled in place each epoch with numpy's global RNG, exactly as the frozen trainer shuffles its index; so pi = p reproduces the frozen inner fit bit for bit"
+  training: "otherwise the frozen RespSalience recipe exactly (train_resp_salience_ssl Encoder + SalHead, RS.prep input, RS.gauss target, BCE, Adam 1e-3, weight decay 1e-4, batch 16, 70 epochs, final weights, set_seed(seed) before construction); proxy model seed = run index 0-55"
+
+design:
+  vertices: "LinMix greedy fill: for a permutation sigma of the 7 groups, pi_sigma(1) = min(u_sigma(1), 1) and pi_sigma(i) = min(u_sigma(i), 1 - sum of the earlier shares); runs come in antithetic pairs, the second using the reversed permutation (each vertex leaves out about 3 of the 7 groups)"
+  size: "m = 56 runs (28 pairs) per scope, one fit each: 20 x 56 = 1,120 proxy fits"
+  conditioning: "10,000 candidate designs per scope from numpy default_rng([20261120, k, j]) (permutations drawn pair by pair); the design with the smallest 2-norm condition number of its 56 x 7 mix matrix Pi is used (first on ties); written once to models/a9/outer{k}_inner{j}/design.csv with design_meta.json"
+  self_check: "one extra fit per scope at pi = p with seed 0 (natural_check) must equal the frozen inner fit (outer{k}_inner{j}, seed 0) within 1e-3 in tachy score and rate, else STOP; verified bit-identical (difference 0) on legacy stand-in signals before the freeze"
+
+outcomes:
+  primary: "inner-validation tachypnea AUROC of the frozen score (salience mass at or above the child's WHO cut-off)"
+  secondary: "WHO-rule balanced accuracy of the frozen mean rate read-out; rate MAE (breaths/min; entered as -MAE so that contributions are MAE reductions)"
+  evaluation_set: "all inner-validation children of the scope, unweighted, whatever the training mix"
+
+surrogate:
+  fit: "per scope and outcome, least squares y = Pi beta (no intercept: the rows of Pi sum to 1)"
+  coefficients: "centred coefficients beta_g - mean_g(beta_g), as in LinMix"
+  contribution: "c_g = f(p) - f(p^(-g)), with p^(-g) the natural mix without group g renormalised (inside the capped simplex, since every p_g < 0.5): the outcome gained by including group g at its natural share, which includes the effect of diluting the other groups; invariant to the centring. The headline A9 quantity (the centred coefficients give the direct ranking)"
+  validation_before_freeze: "on synthetic proxy outcomes with planted group effects the analysis recovered both planted groups with the right sign and narrow intervals, and on a null scenario the fit-quality rule blocked interpretation (pooled CV rho about 0)"
+  model_free: "mean outcome of the runs that include group g (pi_g > 0) minus that of the runs that exclude it"
+  fit_quality: "per scope, 5 repeats x 10-fold cross-validation over runs with antithetic pairs kept together (numpy default_rng(20261120), scopes in order): mean Spearman rho and R^2 of held-out predictions; noise reference: SD of the inner-validation AUROC over the six frozen inner seeds at the natural mix (S15 fits)"
+pooling: "equal-weight mean over the 20 scopes; per outer fold, the mean over its 4 scopes (point estimates only)"
+intervals: "95% percentile intervals from 10,000 bootstrap replicates (numpy default_rng(20261120)); each replicate resamples the 332 infants with replacement, applying the resulting multiplicities to every scope's evaluation set, and resamples the 28 antithetic pairs of each scope with replacement; a replicate in which some scope's evaluation set lacks a class, its resampled Pi is rank-deficient, or a model-free contrast is undefined is redrawn, and the redraws are counted"
+
+reading_rule: "descriptive. If the pooled cross-validated Spearman rho of an outcome is below 0.3 or its pooled cross-validated R^2 is not above 0, the training mix does not predict that outcome beyond noise and no group-level statement is made for it (numbers still reported). Otherwise a group whose pooled contribution interval lies above 0 is described as raising the inner-fold outcome, below 0 as lowering it, and otherwise as having no attributable effect. The attributions describe proxy fits on the inner folds, each trained on about half the groups; they are not causal effects on the full-data model and do not license dropping, reweighting or collecting any group"
+outputs: "addendum_A9/: proxy_outcomes.csv, attribution_per_scope.csv, surrogate_fit.csv, attribution_pooled.csv, summary.json, results_manifest_addendum_A9.csv (merged into the final package; the frozen paper script is unchanged)"
+schedule: "S36 runner a9_swarm (5 jobs, one per outer fold: 4 scopes x 57 fits; ~1,140 fits, about 3 h of GPU) after S14 and S15; S37 analysis (CPU) after S36"

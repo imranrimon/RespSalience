@@ -140,6 +140,11 @@ STEPS = (
     # -- addendum A7: extended model, selected on the inner folds, evaluated once on the outer folds ------------------
     Step("S29", "runner", "A7 extended model: 8 configurations x 20 inner folds x 6 seeds (960 fits)", ("S14", "S15"),
          ("a7_inner",), est="~2 h"),
+    # -- addendum A9: training-group attribution, inner folds only, descriptive (LinMix-style vertex design) -----------
+    Step("S36", "runner", "A9 attribution proxies: 20 inner folds x (56 vertex mixes + 1 natural check)", ("S14", "S15"),
+         ("a9_swarm",), est="~3 h"),
+    Step("S37", "analysis", "A9 linear training-group attribution (descriptive)", ("S36",),
+         argv=("rv2_addendum_a9.py",), est="~15 min"),
     Step("S30", "analysis", "A7 mechanical selection on the inner folds", ("S29", "S16"),
          argv=("rv2_addendum_a7.py", "select")),
     Step("S31", "runner", "A7 selected configuration on the outer folds (30 fits, or none)", ("S30",), ("a7_outer",),
@@ -217,6 +222,9 @@ def markers(step: Step) -> list:
         "S33": [O / "paper" / "results_manifest.csv"],
         "S34": [O / "addendum_A8" / "extract_DONE.json"],
         "S35": [O / "addendum_A8" / "results_manifest_addendum_A8.csv"],
+        "S36": [O / "models" / "a9" / sc / run / "DONE.json"
+                for sc in INNER for run in ["natural_check"] + [f"run{i:02d}" for i in range(56)]],
+        "S37": [O / "addendum_A9" / "results_manifest_addendum_A9.csv"],
     }
     return m.get(step.sid, [])
 
