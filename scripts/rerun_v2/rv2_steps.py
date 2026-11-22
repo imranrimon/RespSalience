@@ -159,6 +159,9 @@ STEPS = (
          argv=("rv2_addendum_a2.py", "mde")),
     Step("S27", "analysis", "A5.1-A5.3 positive controls: power at MDE80, planted peak, planted motion leakage",
          ("S24", "S08", "S11"), argv=("rv2_addendum_a5.py", "controls"), est="~20 min"),
+    Step("S33", "analysis", "Paper: Tables II, III, V-VIII, A7, controls; Figs 3, 5, 6, 7, 9, 10; central results manifest",
+         ("S07", "S08", "S09", "S10", "S16", "S17", "S22", "S23", "S24", "S25", "S26", "S27", "S28", "S32"),
+         argv=("rv2_paper.py",)),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -206,6 +209,7 @@ def markers(step: Step) -> list:
         "S30": [O / "addendum_A7" / "results_manifest_addendum_A7_select.csv"],
         "S31": [O / "models" / "a7_outer" / "ALL_DONE.json"],
         "S32": [O / "addendum_A7" / "results_manifest_addendum_A7_evaluate.csv"],
+        "S33": [O / "paper" / "results_manifest.csv"],
     }
     return m.get(step.sid, [])
 
