@@ -137,6 +137,15 @@ STEPS = (
          argv=("rv2_analyze.py", "nested")),
     Step("S17", "analysis", "A1 nested: failure table, borderline, ladder rung 3", ("S10", "S16"),
          argv=("rv2_addendum.py", "nested")),
+    # -- addendum A7: extended model, selected on the inner folds, evaluated once on the outer folds ------------------
+    Step("S29", "runner", "A7 extended model: 8 configurations x 20 inner folds x 6 seeds (960 fits)", ("S14", "S15"),
+         ("a7_inner",), est="~2 h"),
+    Step("S30", "analysis", "A7 mechanical selection on the inner folds", ("S29", "S16"),
+         argv=("rv2_addendum_a7.py", "select")),
+    Step("S31", "runner", "A7 selected configuration on the outer folds (30 fits, or none)", ("S30",), ("a7_outer",),
+         est="~5 min"),
+    Step("S32", "analysis", "A7 final tests T1-T5 and descriptive comparison", ("S31", "S07", "S09", "S28"),
+         argv=("rv2_addendum_a7.py", "evaluate")),
     # -- block D: long addendum GPU work (one runner call) -----------------------------------------------------
     Step("S18", "runner", "A1.6 PRISM seeds 43-47 x25", ("H1",), ("addendum_prism_seeds",), est="~12.5 h"),
     Step("S19", "runner", "A3 leave-one-site-out extractors x3", ("H1",), ("loso_extractors",), est="~13.5 h"),
@@ -192,6 +201,11 @@ def markers(step: Step) -> list:
         "S26": [O / "addendum_A5" / "results_manifest_addendum_A5_ninehead.csv"],
         "S27": [O / "addendum_A5" / "results_manifest_addendum_A5_controls.csv"],
         "S28": [O / "addendum_A6" / "results_manifest_addendum_A6.csv"],
+        "S29": [O / "models" / "a7" / f"cfg{c:03b}" / f"outer{k}_inner{j}" / f"seed{s}" / "DONE.json"
+                for c in range(8) for k in range(5) for j in range(4) for s in range(6)],
+        "S30": [O / "addendum_A7" / "results_manifest_addendum_A7_select.csv"],
+        "S31": [O / "models" / "a7_outer" / "ALL_DONE.json"],
+        "S32": [O / "addendum_A7" / "results_manifest_addendum_A7_evaluate.csv"],
     }
     return m.get(step.sid, [])
 

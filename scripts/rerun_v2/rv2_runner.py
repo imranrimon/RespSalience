@@ -82,6 +82,11 @@ def stage_jobs(stage: str):
         return [("gate_inner", [C.PY, f"{S}/rv2_signal_gate.py", "--scope", "inner"])]
     if stage == "inner_models":
         return [("salience_inner", [C.PY, f"{S}/rv2_train_salience.py", "--role", "inner"])]
+    if stage == "a7_inner":            # analysis_protocol_addendum_A7.yaml: 8 configurations x 20 inner folds x 6 seeds
+        return [(f"a7_inner_cfg{c}", [C.PY, f"{S}/rv2_train_a7.py", "--role", "inner", "--config", c])
+                for c in (f"{i:03b}" for i in range(8))]
+    if stage == "a7_outer":            # the configuration A7 selected on the inner folds (or nothing)
+        return [("a7_outer", [C.PY, f"{S}/rv2_train_a7.py", "--role", "outer", "--config", "auto"])]
     C.stop(f"unknown stage {stage}")
 
 

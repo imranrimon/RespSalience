@@ -1,0 +1,58 @@
+# Addendum A7 to analysis_protocol_frozen.yaml (after A1-A6) — SECONDARY, PRE-SPECIFIED DEVELOPMENT: an extended model.
+# Requested by the paper team on 2026-11-22 and committed to git BEFORE any clean rerun prediction existed (evidence:
+# outputs/rerun_cleanouter_v2/addendum_A7/preregistration_check.json). The search space, the selection rule and the
+# final tests are fixed here; the selection runs on the strict inner folds only and is fully mechanical, so seeing the
+# frozen model's outer results later cannot influence it. The frozen RespSalience remains the primary result whatever
+# A7 shows. Code: rv2_train_a7.py (training), rv2_addendum_a7.py (select, evaluate).
+#
+# Motivation (legacy data, diagnosed before this addendum): (i) at the WHO operating point RespSalience's own rate
+# estimate is not better than the published extractors (matched 298 accuracy 0.846 vs DeepPhys 0.883; all McNemar n.s.);
+# (ii) a ROCKET classifier on the same waveform nearly matches it (0.915 vs 0.927), so the network's own contribution is
+# in question; (iii) fast breathers' flow spectra carry peaks at half the true rate and other rates; (iv) only 10
+# tachypneic infants under 2 months.
+addendum_id: A7
+frozen_utc: "2026-11-22T01:40:00Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  respsalience: "respsalience_config_frozen.yaml (network, target, optimiser, preprocessing, 70 epochs, final weights)"
+  A6: "analysis_protocol_addendum_A6.yaml, commit f88d076"
+
+base_model: "the frozen RespSalience recipe exactly (train_resp_salience_ssl Encoder + SalHead, RS.prep input, RS.gauss target width 2, BCE, Adam 1e-3, weight decay 1e-4, batch 16, 70 epochs, final weights, set_seed(seed) before construction, rv2_train_salience.fit_plan / load_signals with every fail-fast check); configuration 000 must reproduce the frozen inner fits (max |difference| in tachy score and rate <= 1e-3, else STOP)"
+
+components:
+  C1_decision_point_supervision:
+    loss: "L = BCE(s(r), g(r)) + 1.0 x BCE(p_tau, y), p_tau = sum_{r >= tau_age} s(r) / (sum_r s(r) + 1e-8) clipped to [1e-6, 1 - 1e-6], y = 1[reference rate >= tau_age], tau_age = 60 / 50 / 40 breaths/min by corrected age"
+  C2_harmonic_input:
+    features: "raw extractor flow, linearly detrended and z-scored, Hann window, |rfft|^2 with n = 16384 (25 Hz); log(1 + P / median(P)); sampled by linear interpolation at h x r / 60 Hz for h in {0.5, 1, 2, 3} and the 169 rate bins r -> a 4 x 169 harmonic image aligned with the output grid"
+    branch: "Conv1d(4->16, k9) ReLU Conv1d(16->16, k9) ReLU Conv1d(16->1, k1) over the rate axis; its 169 outputs are added to SalHead's logits before the sigmoid; built after the encoder and head so their initialisation is unchanged"
+  C3_rate_shift_augmentation:
+    procedure: "per training example and epoch, with probability 0.5: s = exp(U(log 0.8, log 1.25)); x'(i) = x(i x s) by linear interpolation for i = 0..1439, positions beyond the window mirrored back into it (applied to the model input and, with C2, to the raw flow before its features); target gauss(rate x s) and label 1[rate x s >= tau_age]; dedicated torch generator seeded by (seed, fold) so the model RNG is untouched"
+read_outs:
+  candidates: "mean (frozen: sum s~ r), median (smallest grid rate whose cumulative normalised mass reaches 0.5; no interpolation), peak (grid rate of the largest s)"
+  note: "all three are computed from the saved per-child distributions of every fit, so no extra training; with the median, rate >= tau_age exactly when p_tau > 0.5"
+  ensemble: "as frozen: mean of the six per-seed rate read-outs and, separately, mean of the six per-seed tachy scores"
+
+grid: "8 configurations = every on/off combination of C1, C2, C3 (000 = base model), each trained on all 20 strict inner folds with seeds 0-5 (960 fits), using the inner extractors' signals; never an outer-test child"
+
+selection_rule:                       # mechanical; computed by rv2_addendum_a7.py select
+  per_outer_fold: "inner out-of-fold six-seed ensemble over the outer-training children of fold k (each child predicted once, by the inner fold that held it out)"
+  metrics: "AUROC of the ensemble tachy score; WHO-rule balanced accuracy = (sensitivity + specificity) / 2 of 1[ensemble rate read-out >= tau_age]; each averaged over the 5 outer folds"
+  step1: "eligible configurations: mean inner AUROC >= mean inner AUROC of 000 - 0.005"
+  step2: "among eligible (configuration, read-out) pairs, the highest mean inner WHO balanced accuracy"
+  ties: "pairs within 0.005 of the best count as tied: fewer active components, then read-out order mean < median < peak, then configuration order"
+  null: "if the winner's balanced accuracy is below that of (000, mean) + 0.005, nothing is selected: A7 reports 'no improvement on the inner folds', no outer model is trained and no A7 test is run"
+
+final_evaluation:                     # only if a configuration is selected
+  outer_fits: "the selected configuration, 5 outer folds x seeds 0-5 (30 fits), outer-training children and outer extractor k signals, predicting outer test fold k once"
+  family: A7_extended
+  tests:
+    T1: "extended (selected read-out) vs frozen RespSalience (mean read-out): WHO-rule decision correctness, exact McNemar, all 332"
+    T2: "extended vs frozen RespSalience: tachypnea AUROC, paired DeLong, all 332"
+    T3: "extended vs frozen RespSalience: absolute rate error, two-sided paired Wilcoxon signed-rank, all 332"
+    T4: "extended vs DeepPhys (100 epochs): WHO-rule decision correctness, exact McNemar, on the A6 matched set"
+    T5: "extended vs a ROCKET-style classifier on the same input (framing_headswap.rocket on RS.prep of the outer-fold flow, StandardScaler + LogisticRegression(C=0.2, max_iter 3000), fitted on each outer-training population): tachypnea AUROC, paired DeLong, all 332"
+  multiplicity: "Benjamini-Hochberg across T1-T5; MDE80 (A2.1 methods) beside T1, T2, T4, T5"
+  descriptive: "AUROC, RR-MAE, WHO sensitivity/specificity by age band with 10,000-replicate CIs; calibration (ECE, Brier, slope/intercept); the frozen nested operating-point procedure applied to the extended model's own inner out-of-fold scores (per-band cut-offs) and outer scores"
+  reading_rule: "a component counts as an improvement only through T1-T5 on the outer folds after selection; under-2-month results are descriptive (10 positives); the frozen model remains the primary result and the extended model is reported as a pre-specified, inner-fold-selected extension"
+
+schedule: "S29 runner a7_inner after S14 (inner gate) and S15; S30 select after S29 and S16; S31 runner a7_outer after S30; S32 evaluate after S31, S07, S09 and S28 (rv2_steps.py)"
