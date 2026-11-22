@@ -1,0 +1,33 @@
+# Addendum A6 to analysis_protocol_frozen.yaml (after A1-A5) — SECONDARY: WHO-decision tests on the matched 298 set.
+# Requested by the paper team on 2026-11-22 ("add those six McNemar tests now") and committed to git BEFORE any clean
+# rerun prediction existed (evidence: outputs/rerun_cleanouter_v2/addendum_A6/preregistration_check.json).
+# Why: manuscript Table III (all methods on the matched 298-subject set) reports an exact McNemar p for the WHO decision of
+# every method against RespSalience, but the frozen matched-298 analysis (rv2_analyze.py matched298) computes DeLong only,
+# and never compares RespSalience with PRISM-Breath on the matched set. Without this addendum those cells cannot be filled.
+#
+# Rules (as A1-A5): nothing here changes the frozen primary model or any frozen/addendum analysis; the matched 298 set stays
+# secondary and is never mixed with n = 332. Conventions inherited: frozen compare_clinical_models arithmetic, 10,000
+# subject-bootstrap replicates with numpy default_rng(20261120), percentile 95% CIs, MDE80 by the A2.1 method.
+# Code: scripts/rerun_v2/rv2_addendum_a6.py.
+addendum_id: A6
+frozen_utc: "2026-11-22T00:58:00Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  A5: "analysis_protocol_addendum_A5.yaml, commit 81f855d"
+
+matched_set: "re-derived exactly as the frozen matched298 stage: intersection of the subjects in the five published-extractor runs (outputs/paper_runs/pedrr_kfold_{efficientphys,tscan,virenet,deepphys_100ep,physformer}, five fold prediction files each, no duplicates) with finite tachy scores for all five; STOP unless its size equals n in matched298_metrics.csv"
+
+A6.1_who_decision_mcnemar:
+  family: A6_matched298_who
+  comparisons: "RespSalience clean 6-seed ensemble vs each of: PRISM-Breath clean (seed 42), DeepPhys (100 epochs), VIRENet, EfficientPhys, PhysFormer, TS-CAN  (6 tests)"
+  decision: "WHO rate rule for every method: alert if the method's own rate estimate pred_rr_bpm >= the child's WHO threshold (corrected age, authoritative cohort table)"
+  test: "two-sided exact McNemar on paired decision correctness (compare_clinical_models.mcnemar_exact, as frozen F3), pooled"
+  multiplicity: "Benjamini-Hochberg across the 6 tests"
+  mde: "MDE80 by the A2.1 conditional exact method beside each test"
+  report: "addendum_A6/paired_tests_addendum_A6.csv: discordant counts, decision accuracy of each method, p, q, MDE80"
+
+A6.2_auroc_vs_prism_on_matched_set:
+  what: "paired DeLong of RespSalience clean ensemble vs PRISM-Breath clean (seed 42) tachy scores on the same matched set, with a 10,000-replicate paired subject-bootstrap CI of the difference and MDE80"
+  status: "a matched-set restriction of the frozen F1 comparison, reported only to fill the PRISM-Breath row of Table III; not a new family, no BH; the frozen F1 result on all 332 children remains the primary comparison"
+
+schedule: "S28 after S09 (rv2_steps.py)"

@@ -118,6 +118,8 @@ STEPS = (
     Step("S08", "analysis", "Frozen spectral-peak test on clean flow (F6)", ("S07",),
          argv=("rv2_analyze.py", "spectral")),
     Step("S09", "analysis", "Secondary matched298 benchmark", ("S07",), argv=("rv2_analyze.py", "matched298")),
+    Step("S28", "analysis", "A6 matched-298 WHO-decision McNemar x6 and RespSalience vs PRISM DeLong (Table III)",
+         ("S09",), argv=("rv2_addendum_a6.py",)),
     Step("S10", "analysis", "A1 outer: read-out isolation, failure table, two-level bootstrap, borderline, ladder",
          ("S03", "S04"), argv=("rv2_addendum.py", "outer")),
     Step("S11", "analysis", "A2.2 movement-leakage check", ("S05", "S07", "S10"),
@@ -189,6 +191,7 @@ def markers(step: Step) -> list:
         "S25": [O / "addendum_A5" / "results_manifest_addendum_A5_dca.csv"],
         "S26": [O / "addendum_A5" / "results_manifest_addendum_A5_ninehead.csv"],
         "S27": [O / "addendum_A5" / "results_manifest_addendum_A5_controls.csv"],
+        "S28": [O / "addendum_A6" / "results_manifest_addendum_A6.csv"],
     }
     return m.get(step.sid, [])
 
