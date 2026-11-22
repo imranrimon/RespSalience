@@ -87,6 +87,8 @@ def stage_jobs(stage: str):
                 for c in (f"{i:03b}" for i in range(8))]
     if stage == "a7_outer":            # the configuration A7 selected on the inner folds (or nothing)
         return [("a7_outer", [C.PY, f"{S}/rv2_train_a7.py", "--role", "outer", "--config", "auto"])]
+    if stage == "a8_air_extract":      # analysis_protocol_addendum_A8.yaml: AIR-125/AIR-400 flow once per clip, 5 extractors
+        return [("a8_air_extract", [C.PY, f"{S}/rv2_external_air.py", "extract"])]
     C.stop(f"unknown stage {stage}")
 
 

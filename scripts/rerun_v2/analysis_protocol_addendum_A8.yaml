@@ -1,0 +1,31 @@
+# Addendum A8 to analysis_protocol_frozen.yaml (after A1-A7) — SECONDARY, DESCRIPTIVE: external rate-accuracy check.
+# Requested by the paper team on 2026-11-22 ("yes, add") and committed to git BEFORE any clean rerun prediction existed
+# (evidence: outputs/rerun_cleanouter_v2/addendum_A8/preregistration_check.json).
+# Question: how accurately does the frozen clean system (five fold-specific extractors + the 30 primary RespSalience
+# models) estimate breathing rate on infant videos from a different source? AIR-125 and AIR-400 contain no tachypneic
+# infant (reference rates 12-38 breaths/min), so this checks rate accuracy and false alerts only, never screening
+# sensitivity. No p-values; nothing is selected or tuned on these data. Code: scripts/rerun_v2/rv2_external_air.py.
+addendum_id: A8
+frozen_utc: "2026-11-22T01:25:00Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  A7: "analysis_protocol_addendum_A7.yaml, commit b116b67"
+
+clips:
+  source: "data/organized/respiratory_benchmark_lodo_air-125_test.json and ..._air-400_test.json (the local copies: AIR-125 99 clips / 5 infants; AIR-400 295 clips / 10 infants, the earlier local release, not the 400-clip public version)"
+  inclusion: "every listed clip with a reference rate (released cycle annotations) and an existing video: 99 AIR-125 and 153 AIR-400 clips; clips without a reference rate are counted as excluded, never analysed"
+  failures: "a clip whose preprocessing or extraction fails, or whose waveform is shorter than 57.6 s at 25 Hz, is reported as a failure with its error; it is never silently dropped or padded"
+  age: "no real ages are released; the manifests' default infant prior (6 months) gives the WHO cut-off 50 breaths/min, used only for the false-alert counts"
+pipeline:
+  preprocessing: "external/air-400 InferenceDataset with the frozen PEDRR preprocessing (320 x 180 downsample, YOLOv8m body ROI re-detected every 10 frames, coarse2fine optical flow, per-clip standardisation, 180-frame chunks, 96 x 96), at each clip's native frame rate, once per clip"
+  extractors: "each clean outer extractor k (final-epoch weights EfficientPhys_Epoch14.pth; sha256 must equal final_epoch_checkpoint_sha256 in extractors/outer{k}/DONE.json) run with external/air-400 run_inference on the same preprocessed clip; post-processing as frozen: cumsum, smoothness-priors detrend (lambda 100), Butterworth order-1 band-pass 0.20-1.70 Hz at the native frame rate"
+  waveform: "linearly resampled to 25 Hz; the first 1,440 samples (57.6 s) form the RespSalience input, as in the cohort"
+  models: "for fold k, the six frozen primary RespSalience models of fold k on extractor k's waveform (RS.prep, frozen read-out: rate = salience-weighted mean, score = mass at or above 50); fold ensemble = mean of the six rates and, separately, of the six scores; system prediction = mean of the five fold ensembles (all 30 models)"
+metrics:
+  per_dataset: "AIR-125 and AIR-400 separately, and pooled"
+  rate: "MAE, RMSE, bias (prediction - reference), Pearson r, Spearman rho, share within 5 breaths/min"
+  alerts: "share of clips with rate >= 50 (WHO rule) and with score >= 0.5 (every clip is non-tachypneic, so each alert is false)"
+  intervals: "95% percentile CIs from 10,000 infant-level cluster bootstrap replicates (several clips per infant), numpy default_rng(20261120)"
+  spread: "the five fold ensembles reported separately, so extractor-to-extractor variation is visible"
+reading_rule: "an external check of rate accuracy below the screening range; it cannot support a claim about tachypnea detection, and the cohort's own outer-test results remain the evidence for screening"
+schedule: "S34 runner a8_air_extract after the paper step S33 (last, so its ~12-24 h of CPU optical flow never delays any other result); S35 analysis after S34 and S03; A8 writes its own results manifest, merged into the final package"
