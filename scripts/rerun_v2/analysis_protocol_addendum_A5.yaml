@@ -1,0 +1,70 @@
+# Addendum A5 to analysis_protocol_frozen.yaml (after A1-A4) — SECONDARY / EXPLORATORY.
+# Requested by the paper team on 2026-11-21 and committed to git BEFORE any clean rerun prediction or clean signal file
+# existed (evidence: outputs/rerun_cleanouter_v2/addendum_A5/preregistration_check.json, written right after the commit).
+# Contents: positive controls for the rerun's null-prone tests (A5.1-A5.3; STRUM evaluation habit), the decision curve
+# needed for manuscript Fig. 10(b) (A5.4; plan section 7 "decision-curve inputs"), and a clean rerun of the nine-head
+# frozen-encoder experiment (A5.5; plan section 7 audit -> outputs/rerun_cleanouter_v2/ninehead_audit.md: not clean).
+#
+# Rules (as A1-A4): nothing here changes the frozen primary model, F1-F6 or A1-A4. Conventions are inherited: 10,000
+# subject-bootstrap replicates, numpy default_rng(20261120), percentile 95% CIs, frozen DeLong arithmetic
+# (compare_clinical_models). A5.1-A5.4 are descriptive (no p-values). A5.5 p-values are BH-adjusted within their own
+# family A5_heads, with MDE80 (A2.1 method) beside each.
+# Code: scripts/rerun_v2/rv2_addendum_a5.py (stages: dca, ninehead, controls).
+addendum_id: A5
+frozen_utc: "2026-11-22T00:07:09Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  A1: "sha256 4e4cc08a..., commit 28e2521"
+  A2: "sha256 811309da..., commit 87a1e17"
+  A3: "sha256 abaafc72..., commit c6ab7d4"
+  A4: "sha256 de16fbb1..., commit c6ab7d4"
+
+A5.1_simulated_power_at_mde80:
+  question: "does each AUROC test, on this design, detect a planted difference of its reported MDE80 about 80% of the time, and keep its false-positive rate near 5%?"
+  scope: "every paired-DeLong row of addendum_A2/mde80_all_tests.csv (frozen F1-F6 and A1 AUROC tests, pooled and by band); run after A2.1"
+  model: "semi-parametric binormal: for each system, normal scores u = Phi^-1((midrank - 0.5) / n) over the tested children; per class (gt_tachy 0 / 1) the observed mean vector and covariance of (u_a, u_b)"
+  planted_effect: "class-0 moments and class-1 covariance kept; class-1 means set so the binormal AUROCs are theta_bar + Delta/2 (system a) and theta_bar - Delta/2 (system b), theta_bar = mean of the two observed binormal AUROCs"
+  delta_grid: "0 (size check), 0.5 x MDE80, MDE80, 1.5 x MDE80"
+  replicates: "2,000 simulated data sets per (row, Delta) with the observed numbers of positives and negatives; the frozen paired DeLong test; rejection at two-sided alpha 0.05"
+  rng: "numpy default_rng(SeedSequence(20261120).spawn) - one sub-stream per row, in table order"
+  report: "addendum_A5/power_simulation.csv: rejection rate with Wilson 95% CI per (row, Delta); flags mde80_off = power at MDE80 outside [0.70, 0.90], size_inflated = rejection at Delta 0 > 0.075"
+  not_simulated: "exact McNemar rows: their conditional MDE80 is exact by construction (A2.1)"
+
+A5.2_planted_spectral_peak:
+  question: "does the frozen spectral-peak rule find a respiratory peak when one is known to be there, and how often does it 'find' one at a rate where there is none?"
+  children: "every child with reference rate >= 60 breaths/min (the F6 set, spectral_peak_cleanflow.csv), using its own outer-test-fold clean flow signal"
+  planted: "x' = x + a x std(x) x sin(2 pi (rr/60) t + phi), t = n / 25 s, phi uniform on [0, 2 pi) per child and level, a in {0.05, 0.1, 0.2, 0.3, 0.5, 1.0}; a = 0 is the observed signal"
+  detection: "frozen acquisition_limit_probe.analyse_signal(x', rr, 0.15, 1.80, 0.10, 3.0, 3): any_peak_at_true (frozen loose rule, F6), in_top_k (strict rule, A1.2), argmax_hit"
+  negative_control: "on the unmodified signal, the same rule evaluated at decoy rates rr - 20 and rr / 2 breaths/min (no planted component): the share of children 'detected' at a decoy is the rule's false-detection rate"
+  report: "addendum_A5/planted_peak_detection.csv (child x level), addendum_A5/planted_peak_summary.csv (rate and Wilson 95% CI per level and rule, pooled and under 2 months)"
+  reading_rule: "if the loose rule's decoy false-detection rate is >= 0.5, F6 peak counts under that rule are reported as uninformative and the strict rule is read instead; the planted curve gives each rule's sensitivity"
+
+A5.3_planted_motion_leakage:
+  question: "would the A2.2 movement check flag a score that is driven by motion?"
+  index: "A2.2 primary index (motion_burst_fraction); z = normal scores of its ranks over the 332 children"
+  planted_index: "m_beta = z + beta x gt_tachy, beta set by bisection so that AUROC(m_beta) = 0.65 and 0.75"
+  synthetic_scores: "s_lambda = (1 - lambda) x zscore(logit(E tachy_score)) + lambda x zscore(m_beta), lambda in {0, 0.5, 1}: lambda = 1 is a pure motion score, lambda = 0 is the real primary ensemble"
+  analysis: "the A2.2 pooled analyses verbatim with m_beta as the index: index-alone AUROC, tertile-adjusted AUROC, residualised AUROC (identity g, s_lambda is already on a continuous scale), 10,000 bootstrap replicates, A2.2 reading rule and verdict"
+  report: "addendum_A5/planted_motion_leakage.csv, verdicts in addendum_A5/controls_verdicts.json"
+  reading_rule: "the check is shown to work if lambda = 1 is flagged 'leakage suggested' at both beta; the lambda = 0 rows show how the check behaves when motion is associated with the label but does not drive the score"
+
+A5.4_decision_curve:
+  systems: "E (clean RespSalience ensemble tachy_score) and P42 (clean PRISM-Breath tachy_prob), all 332 children; treat-all and treat-none references"
+  net_benefit: "NB(p_t) = TP/n - FP/n x p_t / (1 - p_t), alert when score >= p_t; treat-all NB = prevalence - (1 - prevalence) x p_t / (1 - p_t)"
+  grid: "p_t = 0.05, 0.06, ..., 0.50; primary clinical region 0.05-0.20 (a missed tachypneic child costs far more than an unnecessary review); the rest is reported for completeness"
+  intervals: "10,000 paired subject-bootstrap replicates (rv2_stats.boot_indices), percentile 95% CIs for each NB and for E - P42 and E - treat-all"
+  notes: "scores are used as produced (calibration is reported by the frozen analysis); descriptive only, pooled only"
+  report: "addendum_A5/decision_curve.csv (source of manuscript Fig. 10(b))"
+
+A5.5_ninehead_clean_rerun:
+  reason: "ninehead_audit.md: the historical Table VI used flow from the full-split extractor (trained on test children of every fold) and the earlier 297-child cohort"
+  code: "scripts/objective_comparison.py imported UNCHANGED; rv2_addendum_a5.py ninehead substitutes, per fold k, the clean signal dir data/pedrr_signals_learned_outerfold/fold{k} and the clean encoder outputs/rerun_cleanouter_v2/prism_clean/fold{k}/run/prism_breath_best.pt; manifests data/organized/kfold_learned/fold{k}; PRISM_STRICT_SIGNALS=1; CPU only"
+  head_settings: "identical to the historical run (script defaults): hidden 64, dropout 0.1, <= 300 epochs, early stop on fold validation loss (patience 40), batch 64, Adam 1e-3, weight decay 1e-4, rate grid 6-100 step 0.5, salience width 2, ordinal bin 2, focal gamma 2, head seed 0; the script's own 2,000-replicate bootstrap is kept for its internal metrics"
+  stops: "any missing fold checkpoint or signal dir; any of the 332 children missing from the pooled test predictions; labels, reference rates or folds that disagree with the authoritative cohort table; an existing output directory"
+  tests: "family A5_heads: each of the other eight heads vs the L1 head, paired DeLong on tachypnea AUROC (frozen arithmetic), pooled, BH across the 8, MDE80 beside each"
+  descriptive: "AUROC and RR-MAE (rate heads) with 10,000-replicate subject-bootstrap CIs (rerun convention)"
+  report: "addendum_A5/ninehead/ (script outputs), addendum_A5/ninehead_table.csv, addendum_A5/paired_tests_addendum_A5_heads.csv"
+  reading_rule: "the clean result replaces Table VI whatever its direction; the historical table may appear only labelled historical (297 children, full-split flow)"
+  limitations: "single head seed; single PRISM encoder seed (42); the frozen encoder was checkpoint-selected on validation MAE, as frozen for PRISM"
+
+schedule: "S25 = A5.4 after S07; S26 = A5.5 after S03; S27 = A5.1-A5.3 after S24, S08, S11 (rv2_steps.py)"

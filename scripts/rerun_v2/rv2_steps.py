@@ -123,6 +123,9 @@ STEPS = (
     Step("S11", "analysis", "A2.2 movement-leakage check", ("S05", "S07", "S10"),
          argv=("rv2_addendum_a2.py", "motion")),
     Step("S12", "analysis", "A4 pretrained vs from-scratch", ("S03", "S06"), argv=("rv2_addendum_a4.py",)),
+    Step("S25", "analysis", "A5.4 decision curve (Fig. 10b)", ("S07",), argv=("rv2_addendum_a5.py", "dca")),
+    Step("S26", "analysis", "A5.5 nine heads on the clean frozen PRISM encoders (Table VI; CPU)", ("S03",),
+         argv=("rv2_addendum_a5.py", "ninehead"), est="~30 min"),
     # -- block C: inner pipeline (one runner call) -------------------------------------------------------------
     Step("S13", "runner", "Inner extractors x20", ("H1",), ("inner_extractors",), est="~70 h"),
     Step("S14", "runner", "Inner P0 signal gate", ("S13",), ("gate_inner",)),
@@ -143,6 +146,8 @@ STEPS = (
     Step("S23", "analysis", "A3 leave-one-site-out", ("S07", "S21"), argv=("rv2_addendum_a3.py",)),
     Step("S24", "analysis", "A2.1 MDE80 beside every test (runs last)", ("S07", "S08", "S10", "S16", "S22"),
          argv=("rv2_addendum_a2.py", "mde")),
+    Step("S27", "analysis", "A5.1-A5.3 positive controls: power at MDE80, planted peak, planted motion leakage",
+         ("S24", "S08", "S11"), argv=("rv2_addendum_a5.py", "controls"), est="~20 min"),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -181,6 +186,9 @@ def markers(step: Step) -> list:
         "S22": [O / "addendum_A1" / "results_manifest_addendum_prism6.csv"],
         "S23": [O / "addendum_A3" / "results_manifest_addendum_A3.csv"],
         "S24": [O / "addendum_A2" / "results_manifest_addendum_A2_mde.csv"],
+        "S25": [O / "addendum_A5" / "results_manifest_addendum_A5_dca.csv"],
+        "S26": [O / "addendum_A5" / "results_manifest_addendum_A5_ninehead.csv"],
+        "S27": [O / "addendum_A5" / "results_manifest_addendum_A5_controls.csv"],
     }
     return m.get(step.sid, [])
 
