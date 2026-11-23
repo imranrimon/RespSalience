@@ -202,7 +202,9 @@ def markers(step: Step) -> list:
         "S13": [O / "extractors" / sc / "DONE.json" for sc in INNER],
         "S15": _fits("inner", INNER, SEEDS),
         "S16": [O / "results_manifest_nested.csv"],
-        "S17": [O / "addendum_A1" / "results_manifest_addendum_nested.csv"],
+        # S17: the nested A1 stage is descriptive only (no tests, so rv2_addendum.py writes no manifest for it);
+        # ladder_rung3_nested.csv is the last of its five tables. Was results_manifest_addendum_nested.csv (2026-11-23).
+        "S17": [O / "addendum_A1" / "ladder_rung3_nested.csv"],
         "S18": [O / "prism_clean_seeds" / f"seed{s}" / f"fold{k}" / "DONE.json"
                 for s in PRISM_SEEDS for k in range(C.N_FOLDS)],
         "S19": [O / "extractors" / sc / "DONE.json" for sc in LOSO],
