@@ -85,16 +85,19 @@ def extractor_checkpoints(a):
     out = {}
     for k in range(5):
         run = C.OUT / "extractors" / f"outer{k}"
-        done = run / "DONE.json"
-        if not done.is_file():
-            C.stop(f"A8: extractor outer{k} has no DONE.json")
-        want = json.loads(done.read_text(encoding="utf-8"))["final_epoch_checkpoint_sha256"]
+        done, prov = run / "DONE.json", run / "provenance.json"
+        if not done.is_file() or not prov.is_file():
+            C.stop(f"A8: extractor outer{k} has no DONE.json or provenance.json")
+        # rv2_extractor.py records the checkpoint hash in provenance.json and provenance.json's hash in DONE.json
+        if C.sha256_file(prov) != json.loads(done.read_text(encoding="utf-8"))["provenance_sha256"]:
+            C.stop(f"A8: outer{k} provenance.json does not match the provenance_sha256 in its DONE.json")
+        want = json.loads(prov.read_text(encoding="utf-8"))["final_epoch_checkpoint_sha256"]
         hits = sorted(glob.glob(str(run / "**" / "EfficientPhys_Epoch14.pth"), recursive=True))
         if len(hits) != 1:
             C.stop(f"A8: expected one EfficientPhys_Epoch14.pth under {run}, found {len(hits)}")
         sha = C.sha256_file(hits[0])
         if sha != want:
-            C.stop(f"A8: outer{k} final-epoch checkpoint sha {sha[:12]} != DONE.json {want[:12]}")
+            C.stop(f"A8: outer{k} final-epoch checkpoint sha {sha[:12]} != provenance.json {want[:12]}")
         out[k] = (Path(hits[0]), sha)
     return out
 
