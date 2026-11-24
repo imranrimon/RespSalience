@@ -97,6 +97,8 @@ SITES = ("CC", "ICMH", "UHC")
 LOSO = tuple(f"loso_{s}" for s in SITES)
 SEEDS = tuple(range(6))
 PRISM_SEEDS = (43, 44, 45, 46, 47)
+A10_CONDITIONS = ("natural",) + tuple(f"minus_G{i}" for i in range(1, 8))   # as rv2_train_a10.CONDITIONS (no torch here)
+A10_SEEDS = 9                                                                # rv2_train_a10.K_SEEDS
 
 STEPS = (
     # -- already queued in the runner launched 2026-11-21 (PID 26284); the driver waits for it ---------------
@@ -167,6 +169,11 @@ STEPS = (
     Step("S33", "analysis", "Paper: Tables II, III, V-VIII, A7, controls; Figs 3, 5, 6, 7, 9, 10; central results manifest",
          ("S07", "S08", "S09", "S10", "S16", "S17", "S22", "S23", "S24", "S25", "S26", "S27", "S28", "S32"),
          argv=("rv2_paper.py",)),
+    # -- addendum A10: leave-one-group-out contributions (the powered follow-up of A9), inner folds only, before A8 ------
+    Step("S38", "runner", "A10 leave-one-group-out fits: 20 inner folds x 8 conditions x 9 seeds (1,440 fits)",
+         ("S14", "S15"), ("a10_logo",), est="~1.5 h"),
+    Step("S39", "analysis", "A10 leave-one-group-out contributions: two-level bootstrap, BH per outcome, equivalence",
+         ("S38", "S37"), argv=("rv2_addendum_a10.py", "analyze"), est="~10 min"),
     # -- addendum A8 last: ~12-24 h of CPU optical flow on AIR clips; it never delays the paper outputs ------------------
     Step("S34", "runner", "A8 external AIR-125/AIR-400: optical flow once per clip, five clean extractors (CPU-heavy)",
          ("S33",), ("a8_air_extract",), est="~12-24 h"),
@@ -227,6 +234,9 @@ def markers(step: Step) -> list:
         "S36": [O / "models" / "a9" / sc / run / "DONE.json"
                 for sc in INNER for run in ["natural_check"] + [f"run{i:02d}" for i in range(56)]],
         "S37": [O / "addendum_A9" / "results_manifest_addendum_A9.csv"],
+        "S38": [O / "models" / "a10" / sc / cond / f"seed{s}" / "DONE.json"
+                for sc in INNER for cond in A10_CONDITIONS for s in range(A10_SEEDS)],
+        "S39": [O / "addendum_A10" / "results_manifest_addendum_A10.csv"],
     }
     return m.get(step.sid, [])
 

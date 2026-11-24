@@ -89,6 +89,8 @@ def stage_jobs(stage: str):
         return [("a7_outer", [C.PY, f"{S}/rv2_train_a7.py", "--role", "outer", "--config", "auto"])]
     if stage == "a9_swarm":            # analysis_protocol_addendum_A9.yaml: per outer fold, 4 inner scopes x (1 check + 56 mixes)
         return [(f"a9_swarm_outer{k}", [C.PY, f"{S}/rv2_train_a9.py", "--outer", k]) for k in range(C.N_FOLDS)]
+    if stage == "a10_logo":            # analysis_protocol_addendum_A10.yaml: per outer fold, 4 inner scopes x 8 conditions x 9 seeds
+        return [(f"a10_logo_outer{k}", [C.PY, f"{S}/rv2_train_a10.py", "--outer", k]) for k in range(C.N_FOLDS)]
     if stage == "a8_air_extract":      # analysis_protocol_addendum_A8.yaml: AIR-125/AIR-400 flow once per clip, 5 extractors
         return [("a8_air_extract", [C.PY, f"{S}/rv2_external_air.py", "extract"])]
     C.stop(f"unknown stage {stage}")

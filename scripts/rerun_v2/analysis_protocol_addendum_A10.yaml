@@ -1,0 +1,62 @@
+# Addendum A10 to analysis_protocol_frozen.yaml (after A1-A9) — SECONDARY: leave-one-group-out contributions at the
+# natural training mix, the powered follow-up of A9.
+# REGISTERED AFTER A9's RESULT WAS KNOWN. A9's reading rule failed for all three outcomes (pooled CV Spearman
+# 0.18 / 0.09 / 0.08, CV R^2 < 0), so A9 made no group-level statement. An exploratory diagnosis (read-only, scratch
+# scripts) attributed the null mainly to design power: one seed per mix, a seed SD of inner-validation AUROC of 0.022
+# on 66-child folds against a linear mix effect of about 0.008. A9 stays reported exactly as registered; A10 changes
+# nothing in A9. Requested by the paper team on 2026-11-23 ("yes" to A10).
+# What existed at registration: the 120 frozen inner fits (S15: natural mix, seeds 0-5), the 1,140 A9 proxy fits and
+# A9's results, the outer (S07-S12, S25, S26, S28), nested (S16, S17) and A7 (S29-S32) results. No A10 fit existed: no
+# model had been trained on a leave-one-group-out mix (evidence: outputs/rerun_cleanouter_v2/addendum_A10/
+# preregistration_check.json). The number of seeds was fixed by the power rule below, from the frozen natural-mix
+# fits only; the margins were set before any planning number was computed.
+# Strict inner folds only: no outer-test child is used to train, evaluate or choose anything; no model is selected,
+# reweighted, retrained or proposed from A10. The frozen RespSalience remains the primary result.
+# Code: scripts/rerun_v2/rv2_train_a10.py (fits), scripts/rerun_v2/rv2_addendum_a10.py (power before the freeze;
+# analyze after the fits).
+addendum_id: A10
+frozen_utc: "2026-11-24T03:59:23Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  respsalience: "respsalience_config_frozen.yaml (network, target, optimiser, preprocessing, 70 epochs, final weights)"
+  A9: "analysis_protocol_addendum_A9.yaml, commit 031f73f (groups, per-epoch mix arithmetic, contribution definition)"
+
+question: "A9's headline quantity measured directly, without a surrogate: c_g = f(p) - f(p^(-g)), the change in inner-fold screening performance when group g's per-epoch share of the training examples is reallocated to the other groups in proportion to their natural shares (p = the natural mix). Positive = including group g at its natural share raises the outcome"
+groups: "the seven frozen A9 groups: G1 CC 12-60 mo, G2 CC 2-12 mo, G3 ICMH 12-60 mo, G4 ICMH 2-12 mo, G5 ICMH <2 mo, G6 UHC 12-60 mo, G7 UHC <12 mo (cohort counts 83/20/23/85/29/54/38; tachypneic 11/1/4/29/9/14/16); the code re-derives the A9 rule and STOPs if it no longer gives these seven"
+scopes: "the 20 strict inner folds as in A9: training set = the model_train set of rv2_train_salience.fit_plan('inner', k, j) (198-200 infants), evaluation set = its inner-validation children, signals of inner extractor outer{k}_inner{j}, inner P0 gate required, every fail-fast check of the frozen trainer"
+
+conditions:
+  natural: "pi = p (every training infant once per epoch); reproduces the frozen inner fit"
+  leave_one_group_out: "for each group g, pi = p^(-g): pi_g = 0 and pi_h = p_h / (1 - p_g); every p_g < 0.5, so pi stays inside A9's capped simplex (u = min(1, 2p)); an allocation above twice a group's size, or one that keeps the left-out group, is a STOP"
+  epoch_composition: "A9's arithmetic: every epoch has exactly N = n_train examples (the frozen number of gradient steps); group h receives n_h examples by largest-remainder rounding of pi_h N (ties to group order); every infant of h appears floor(n_h / size_h) times and n_h mod size_h further infants of h are drawn without replacement, fresh each epoch, from numpy default_rng([20261123, k, j, c, s]) (c = condition index: 0 natural, i = without G_i; s = model seed), leaving the model RNG untouched; the epoch's sorted example list is ordered by the frozen trainer's persistent permutation, shuffled in place each epoch with numpy's global RNG"
+  training: "otherwise the frozen RespSalience recipe exactly (train_resp_salience_ssl Encoder + SalHead, RS.prep input, RS.gauss target, BCE, Adam 1e-3, weight decay 1e-4, batch 16, 70 epochs, final weights, set_seed(s) before construction)"
+  seeds: "model seeds s = 0-8, shared by all eight conditions of an inner fold (common random numbers: the same initial weights and the same shuffle stream; only the slot-filling draws differ)"
+  size: "20 inner folds x 8 conditions x 9 seeds = 1,440 fits (A9 fits took about 3 s each on this GPU: about 1.5 h)"
+  self_check: "the natural-condition fits with seeds 0-5 must equal the frozen inner fits (S15) within 1e-3 in tachy score and rate, else STOP (implementation drift). A9's natural check of the same code path gave difference 0 on all 20 scopes; on stand-in signals the A10 natural fit equals the A9 natural fit bit for bit (CPU test before the freeze)"
+
+outcomes:
+  primary: "tachypnea AUROC of the frozen score (salience mass at or above the child's WHO cut-off)"
+  secondary: "WHO-rule balanced accuracy of the frozen mean-rate read-out; rate MAE (breaths/min; entered as -MAE so that contributions are MAE reductions)"
+evaluation: "per outer fold k, condition and seed s, each of the four inner-scope models predicts its own inner-validation children; the four sets partition the outer-training population (265-266 children, each once; checked), and each outcome is computed on these pooled out-of-fold predictions"
+statistic: "Delta_g = mean over the 5 outer folds of the mean over the 9 seeds of [M(natural, s) - M(p^(-g), s)], paired by seed"
+
+inference:
+  bootstrap: "10,000 replicates from numpy default_rng(20261123), drawn in chunks of 250: per chunk, first the infant multiplicities (the 332 infants drawn with replacement, applied as weights to every outer fold's evaluation set), then for each outer fold in order the seed indices (9 drawn with replacement, the same draw for all eight conditions of that fold); the statistic is recomputed with weighted AUROC (pairwise, ties 1/2), weighted balanced accuracy and weighted MAE; a replicate with an undefined metric is dropped and counted"
+  intervals: "95% percentile intervals (two-sided); 90% percentile intervals for equivalence"
+  p_value: "two-sided, by inverting the percentile interval: p = min(1, 2 min((#{Delta* <= 0} + 1) / (B + 1), (#{Delta* >= 0} + 1) / (B + 1)))"
+  multiplicity: "Benjamini-Hochberg within each outcome over the seven groups (three families; AUROC primary)"
+  equivalence: "TOST at alpha 0.05 per side: a contribution is negligible if its 90% interval lies inside (-m, +m). Margins, set before any planning number: AUROC 0.01, balanced accuracy 0.02, MAE 0.25 breaths/min (half the 0.5 breaths/min resolution of the consensus reference rate)"
+  mde80: "2.8016 x the bootstrap SE beside every test (as A2)"
+reading_rule: "per group and outcome: q < 0.05 -> 'including this group raised (lowered) the outcome on the inner folds', with '(by less than m: negligible)' added if its 90% interval also lies inside +/-m; otherwise a 90% interval inside +/-m -> 'negligible'; otherwise 'inconclusive'. The contributions describe RespSalience fits on the inner folds at a fixed training budget; they are not causal effects of collecting or removing data and do not license dropping, reweighting or collecting any group"
+
+power_before_freeze:
+  method: "rv2_addendum_a10.py power, on the six frozen natural-mix inner fits only (S15; 120 prediction files, sha256 of their sorted hashes 701c6b7f...): the variance of the contrast with one seed per arm = seed part (2 x the per-fold variance of the pooled out-of-fold metric over the six seeds, averaged over folds, / 5) + child-sampling part (2,000 infant resamples from default_rng(20261123), averaged over the 15 seed pairs), scaled by 1/K. Conservative: the pseudo-arms are independent seeds, without A10's common random numbers. Power of the BH step for one shifted group among seven null ones by Monte Carlo (20,000 draws); for AUROC the shifted group also carries the child-sampling variance of a planted loss concentrated on its own children (its six-seed-mean scores shrunk toward the fold mean)"
+  rule: "K = the smallest of 6, 9, 12 seeds whose TOST power at a true contribution of 0 is at least 0.80 for all three outcomes at their margins; 12 if none"
+  result: "variance with one seed per arm, seed / child part: AUROC 6.74e-5 / 2.96e-5, balanced accuracy 1.80e-4 / 1.18e-4, MAE 0.0498 / 0.0095. TOST power at 0 for K = 6 / 9 / 12: AUROC 0.60 / 0.84 / 0.94, balanced accuracy 0.77 / 0.93 / 0.98, MAE 0.62 / 0.85 / 0.94. Rule met first at K = 9 (null SE 0.0033 AUROC, 0.0058 balanced accuracy, 0.081 breaths/min; single-test MDE80 0.0092, 0.016, 0.23)"
+  chosen: 9
+  limitations: "A10 is powered to bound contributions, not to detect contributions as small as the margins. For AUROC, the BH power to detect a contribution of 0.01 concentrated on the group's own children is 0.18-0.37 at K = 9: it is limited by the 84 tachypneic children, not by seeds. G2 (1 tachypneic child), G5 (9) and G3 (4) cannot change pooled AUROC by 0.01 through their own children at all (largest plantable loss 0.008, 0.009 and 0.010); their contributions can arise only through other children. For balanced accuracy and MAE the BH power at the margin is about 0.79 and 0.66 (null SE only)"
+  records: "addendum_A10/power_simulation.csv, power_planted_auroc.csv and power_simulation.json, written by the committed power stage at registration, before any A10 fit"
+
+descriptive: "per outer fold contributions; contributions on the group's own children and on the other groups' children (point estimates over the folds where the subset has both classes); A9's surrogate contribution and its interval beside each A10 estimate"
+outputs: "addendum_A10/: power_simulation.csv, power_planted_auroc.csv, power_simulation.json, logo_outcomes.csv, contributions.csv, contributions_own_vs_other.csv, summary.json, results_manifest_addendum_A10.csv (merged into the final package; the frozen paper script is unchanged)"
+schedule: "S38 runner a10_logo (5 jobs, one per outer fold: 4 scopes x 8 conditions x 9 seeds) and S39 analysis (CPU, after S38 and S37), placed after the paper step S33 and before A8 (S34), so they delay neither the paper outputs nor, by more than about 2 h, A8"
