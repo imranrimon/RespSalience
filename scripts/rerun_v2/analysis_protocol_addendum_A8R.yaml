@@ -1,0 +1,60 @@
+# Addendum A8R to analysis_protocol_addendum_A8.yaml (deviation D24) — SECONDARY, DESCRIPTIVE: the A8 clips lost to
+# 180-frame chunking.
+# REGISTERED AFTER A8's RESULT WAS KNOWN. A8 (S34-S35, finished 2026-11-25 02:57Z) analysed only 37 of its 252 included
+# clips (4 of 15 infants): 215 failed the registered minimum waveform length (57.6 s at 25 Hz) because the frozen
+# preprocessing (external/air-400 PreProcessor._chunk, CHUNK_LENGTH 180) drops every frame after the last full 180-frame
+# chunk. 212 of them are 10-fps recordings (540-612 frames), kept as 540 frames = 54.0 s; 3 are AIR-400 clips at 15 fps
+# (894-897 frames), kept as 720 frames = 48.0 s. 210 of the 215 videos are at least 57.6 s long; 5 AIR-125 clips
+# (540 frames = 54.0 s) are not. A8's pre-freeze tests used only the first clips in A8's list (15 fps, 900 frames), so
+# the 10-fps case never ran before A8's freeze (deviations log, Failed checks, 2026-11-25).
+# A8's registered result was seen before this addendum: AIR-125 MAE 9.07 breaths/min (25 clips, 3 infants), AIR-400
+# 4.48 (12 clips, 1 infant), pooled 7.58 [4.12, 12.07], no false alert. A8 stays reported exactly as registered; A8R
+# changes nothing in A8 and never replaces it. Requested by the paper team on 2026-11-25 ("yes").
+# What existed at registration: A8's outputs (outputs/rerun_cleanouter_v2/addendum_A8/) and the signals of the 37 clips
+# A8 analysed (data/air_signals_rv2/); A8 saved no signal of a failed clip. Pre-freeze tests ran in scratch, in three
+# rounds, on four clips (round 3 added a fifth): one A8-analysed clip (equivalence with A8), two failed clips (AIR-400_S08_1 at 10 fps,
+# AIR-400_S07_05 at 15 fps) and one too-short clip (AIR-125_S03_001). Round 1 placed the extra chunk at the last 180
+# frames of the clip; on the frames both passes saw, the extra chunk's raw outputs agreed with the frozen pass's only
+# moderately (correlation 0.71-0.88), because EfficientPhys mixes neighbouring frames inside 10-frame blocks counted from
+# the start of each pass. Round 2 started the extra chunk on a block boundary of the frozen pass; the passes still
+# differed (max 0.11 SD at 10 fps, 0.02 SD at 15 fps), traced to the frozen pass's last block (pipeline.added). Round 2
+# also found that A8's file holds the float32 scores as float32 text (so its recomputed predictions differed from the
+# file by 1.5e-8); the reproduction check now compares the predictions as A8 writes them. Round 3 ran the design below
+# on the same four clips plus one AIR-125 clip (AIR-125_S01_012, 600 frames at 10 fps): the built-in check reproduced
+# A8's waveform (max 1.4e-7 SD); before the frozen pass's last block the two passes agreed to 1.0e-4-3.8e-4 SD
+# (correlation 1.000; 10 extractor runs on the two 10-fps clips), while on that block they differed by 0.03-1.19 SD
+# (15 runs); stitched outputs of 600 and 890 frames; the too-short clip stayed a failure; A8's 37-clip predictions and
+# metrics were reproduced (max difference 0 and 1.8e-15); the guards held. The audit's STOP limit was then raised from
+# 1e-3 to 1e-2 SD (pipeline.audit), because arithmetic differences up to 3.8e-4 left too little margin over 1,050
+# audits (210 clips x 5 extractors). From the frame counts of all 215 targets: 210 get a long-enough waveform and none
+# is lost to the block alignment (AIR-125: 69 of 600 frames, 5 of 540; AIR-400: 600-612 frames at 10 fps, 3 at 15 fps).
+# All rounds checked waveform mechanics only (lengths, chunk counts, agreement of the two passes, the stitch); the
+# analysis was tested on A8's 37 clips and on a synthetic recovered clip (an A8-analysed clip's A8 signals filed under a
+# target's name). No rate, prediction or error of a failed clip was saved, printed or viewed (the extractor pipeline's
+# internal FFT rate is discarded, as in A8) (evidence: outputs/rerun_cleanouter_v2/addendum_A8R/
+# preregistration_check.json). No p-values. The only setting changed after seeing test output is the audit's STOP
+# limit, a mechanical check; no analysis choice depends on these data.
+# Code: scripts/rerun_v2/rv2_external_air_recover.py (imports the frozen rv2_external_air.py; edits nothing).
+addendum_id: A8R
+deviation_id: D24
+frozen_utc: "2026-11-25T08:16:32Z"
+parent_protocols:
+  A8: "analysis_protocol_addendum_A8.yaml (sha256 5c3d9d0e...), code scripts/rerun_v2/rv2_external_air.py at commit 6ee563b"
+
+clips:
+  targets: "exactly the clips A8 recorded as failed with 'waveform ... s < 57.6 s' (215), read from addendum_A8/extract_DONE.json; STOP if A8 recorded any other failure or a different count. The 37 clips A8 analysed and the 142 clips without a reference rate are not reprocessed"
+  failures: "a target that gets no extra chunk (fewer than 10 frames after its last full chunk; the 5 short AIR-125 clips end exactly on a chunk), whose stitched waveform is still shorter than 57.6 s, or whose preprocessing or extraction fails, stays a failure with its error; never padded, never dropped silently"
+pipeline:
+  unchanged: "A8's pipeline as run: preprocessing (InferenceDataset with A8's settings, flow once per clip, per-clip standardisation before chunking), the five sha-checked final-epoch clean extractors, their 180-frame chunks and batches (the frozen pass), the post-processing (cumsum, smoothness-priors detrend lambda 100, Butterworth order-1 band-pass 0.20-1.70 Hz at the native rate), 25-Hz linear resampling, the first 1,440 samples, the 30 primary RespSalience models and their read-out"
+  added: "for a target with n frames and K = floor(n/180) full chunks: one extra 180-frame chunk of the same preprocessed clip, starting at s = 10 x floor((n - 180)/10), the last boundary of EfficientPhys's 10-frame blocks (FRAME_DEPTH) in the frozen pass that leaves a full chunk before the clip ends. It is run through each extractor as its own forward pass and adds the frames 180 K to s + 179 (10 x floor(r/10) frames, r = n - 180 K; at most 9 final frames stay unused). A8 appends a copy of the last frame to each pass and EfficientPhys differences consecutive frames, so the frozen pass's final difference is zero, and EfficientPhys's temporal shift modules (4 layers, each moving part of the features by one frame inside its 10-frame block) spread it to up to four earlier frames of the frozen pass's last block (frames 180 K - 10 to 180 K - 1). The outputs for that whole block and for the added frames are taken from the extra chunk, where those frames have their real neighbours; the stitched raw output (s + 180 frames) then goes through A8's post-processing unchanged. The extra chunk's own last block carries the same artifact at the very end of the waveform, as A8's pass does"
+  audit: "on the frames both passes see before the frozen pass's last block (s to 180 K - 11; none for the three 15-fps targets) the two passes' raw outputs must agree to 1e-2 of the frozen pass's SD for every target and extractor; STOP otherwise. The passes run the same frames in GPU batches of different sizes (TF32 convolutions, deterministic algorithms), so they agree to arithmetic precision, not exactly: 1.0e-4 to 3.8e-4 SD in the pre-freeze tests, against 0.02 to 1.2 SD for every structural difference seen there (misplaced blocks, the contaminated last block). The agreement (and the correlation where at least 10 frames overlap), and the two passes' difference on the replaced last block (descriptive), are recorded in addendum_A8R/extract_status.jsonl"
+  check: "before any target: the A8-analysed clip AIR-400_S07_01 (904 frames at 15 fps; no extra chunk under the rule) is processed by this wrapper and must reproduce A8's saved native-rate waveform for all five extractors (max |difference| <= 1e-5 of its SD); STOP otherwise"
+analysis:
+  a8_reproduction: "A8's registered 37-clip predictions and metrics are recomputed by the same code; the predictions, written as A8 writes them (pandas to_csv, float32 scores as float32 text), and the metrics must equal addendum_A8/external_predictions.csv and external_metrics.csv (max |difference| <= 1e-9); STOP otherwise"
+  sets: "recovered = the targets with a valid stitched waveform; combined = A8's 37 analysed clips (A8's signals) + recovered"
+  per_dataset: "AIR-125, AIR-400 and pooled, for recovered and for combined"
+  metrics: "as A8: MAE, RMSE, bias (prediction - reference), Pearson r, Spearman rho, share within 5 breaths/min, alert shares (rate >= 50; score >= 0.5; every clip is non-tachypneic, so each alert is false)"
+  intervals: "as A8: 95% percentile CIs from 10,000 infant-level cluster bootstrap replicates, numpy default_rng(20261120)"
+  spread: "the five fold ensembles separately, as A8"
+reading_rule: "descriptive, as A8. The combined set is the fuller external check of rate accuracy; A8's registered 37-clip result is reported beside it, unchanged, with the yield of each (clips and infants). Neither can support a claim about tachypnea detection (no tachypneic infant)"
+schedule: "S40 runner stage a8r_air_recover (CPU optical flow, ~4.5 h: about 100 s per 10-fps AIR-400 clip and 25 s per AIR-125 clip in the tests); S41 analysis after S40 and S35"

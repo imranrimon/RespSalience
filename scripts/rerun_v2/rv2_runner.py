@@ -93,6 +93,8 @@ def stage_jobs(stage: str):
         return [(f"a10_logo_outer{k}", [C.PY, f"{S}/rv2_train_a10.py", "--outer", k]) for k in range(C.N_FOLDS)]
     if stage == "a8_air_extract":      # analysis_protocol_addendum_A8.yaml: AIR-125/AIR-400 flow once per clip, 5 extractors
         return [("a8_air_extract", [C.PY, f"{S}/rv2_external_air.py", "extract"])]
+    if stage == "a8r_air_recover":     # analysis_protocol_addendum_A8R.yaml: A8's length failures + one block-aligned chunk
+        return [("a8r_air_recover", [C.PY, f"{S}/rv2_external_air_recover.py", "extract"])]
     C.stop(f"unknown stage {stage}")
 
 

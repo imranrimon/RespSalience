@@ -179,6 +179,11 @@ STEPS = (
          ("S33",), ("a8_air_extract",), est="~12-24 h"),
     Step("S35", "analysis", "A8 external rate check: 30 primary models, infant cluster-bootstrap metrics", ("S34", "S03"),
          argv=("rv2_external_air.py", "analyze")),
+    # -- deviation D24, addendum A8R (registered after A8's result): A8's clips lost to 180-frame chunking ---------------
+    Step("S40", "runner", "A8R: A8's 215 length failures again, with one block-aligned 180-frame chunk (CPU-heavy)",
+         ("S34",), ("a8r_air_recover",), est="~4.5 h"),
+    Step("S41", "analysis", "A8R recovered and combined external rate check (A8's 37-clip result unchanged)",
+         ("S40", "S35"), argv=("rv2_external_air_recover.py", "analyze"), est="~10 min"),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -237,6 +242,8 @@ def markers(step: Step) -> list:
         "S38": [O / "models" / "a10" / sc / cond / f"seed{s}" / "DONE.json"
                 for sc in INNER for cond in A10_CONDITIONS for s in range(A10_SEEDS)],
         "S39": [O / "addendum_A10" / "results_manifest_addendum_A10.csv"],
+        "S40": [O / "addendum_A8R" / "extract_DONE.json"],
+        "S41": [O / "addendum_A8R" / "results_manifest_addendum_A8R.csv"],
     }
     return m.get(step.sid, [])
 
