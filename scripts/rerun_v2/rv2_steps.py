@@ -187,6 +187,10 @@ STEPS = (
     # -- deviation D25, addendum A11 (registered after A5.1's result): model check + calibrated MDE80 (CPU) ------------
     Step("S42", "analysis", "A11: A5.1 model check and calibrated MDE80 (shifted paired bootstrap) for the 48 DeLong tests",
          ("S12", "S23", "S24", "S26", "S27", "S28", "S32"), argv=("rv2_addendum_a11.py",), est="~45 min"),
+    # -- deviation D26, addendum A12: when does a decision-aware read-out beat regression? (theory, reliability profile,
+    #    NCHSDB dose-response; CPU). After A8R so the two never compete for memory -----------------------------------
+    Step("S43", "analysis", "A12 mechanism: theory, camera vs belt reliability, NCHSDB dose-response (H1, H2)",
+         ("S02", "S41"), argv=("rv2_addendum_a12.py",), est="~15 min"),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -248,6 +252,7 @@ def markers(step: Step) -> list:
         "S40": [O / "addendum_A8R" / "extract_DONE.json"],
         "S41": [O / "addendum_A8R" / "results_manifest_addendum_A8R.csv"],
         "S42": [O / "addendum_A11" / "results_manifest_addendum_A11.csv"],
+        "S43": [O / "addendum_A12" / "results_manifest_addendum_A12.csv"],
     }
     return m.get(step.sid, [])
 

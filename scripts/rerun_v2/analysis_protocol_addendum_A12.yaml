@@ -1,0 +1,42 @@
+# Addendum A12 to analysis_protocol_frozen.yaml (deviation D26) — SECONDARY, MECHANISM: when does a decision-aware
+# read-out beat regression-then-threshold?
+# REGISTERED AFTER the earlier NCHSDB comparisons were known: on NCHSDB contact-belt windows (70 infants under 2
+# months, airflow reference) a decision-aware read-out did not beat regression, clean or under UNIFORM added noise,
+# low-pass filtering or amplitude compression (scripts/nchsdb_framing.py, scripts/nchsdb_headswap.py; outputs/
+# nchsdb_framing.json, nchsdb_headswap.csv). Also known: on the Pediatric-RR camera signals the decision-aware read-out
+# wins (the registered F-family and A1/A5.5 results), and the camera's regression shrinks fast breathers toward the
+# training mean. The design was informed by a pre-registration simulation of Part 1's model (scratch, no data). No A12
+# output, and no Part 2 or Part 3 number, existed at registration.
+# A12 changes no earlier test, estimate or conclusion and touches no Pediatric-RR prediction or model. Requested by
+# the paper team on 2026-11-25 ("Can you do the strongest additions fix?", "Do the steps-by-steps improvements").
+# Code: scripts/rerun_v2/rv2_addendum_a12.py
+# (CPU only).
+addendum_id: A12
+deviation_id: D26
+frozen_utc: "2026-11-25T10:33:45Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+
+claim: "The decision-aware read-out ranks children differently from regression-then-threshold only when the precision of the rate information varies between children (or with the rate itself). When every child is measured equally well, the two read-outs have identical ROC curves and differ only in the alert cut-off, where the regression read-out loses sensitivity by shrinking fast breathers toward the mean. This would explain both the camera result (reliability varies and falls at high rates) and the NCHSDB null (uniform degradation)."
+part1_theory:
+  model: "R ~ N(45, 12^2) breaths/min, threshold 60; measurement Y = R + s * e, e ~ N(0, 1). Regression read-out m = E[R | Y, s] (posterior mean, the ideal regression); decision-aware read-out q = P(R >= 60 | Y, s)"
+  scenarios: "s = 3, 6, 10 for every child; s varying between children (median 6, log-SD 0.25, 0.5, 1.0, 1.5); s rising with the rate (3 at 30/min, x2 or x3 per 30/min); both (x3 and log-SD 0.5). 200,000 children per scenario, numpy default_rng([20261125, 1])"
+  outputs: "AUROC of m and q and their difference; sensitivity and specificity of m >= 60 (the WHO alert; it is the same rule as q >= 0.5 in this model, so the two ROC curves meet there); sensitivity of both read-outs at specificity 0.90; mean bias of m in children with R >= 60"
+  check: "homogeneous scenarios must give identical ROC curves (|difference| <= 1e-12); STOP otherwise"
+part2_reliability:
+  signals: "Pediatric-RR: each of the 332 children's clean flow waveform from the outer extractor that never trained on that child (data/pedrr_signals_learned_outerfold, rv2_scope test; 57.6 s at 25 Hz). NCHSDB: every belt window of outputs/nchsdb_waveforms.npz (60 s at 32 Hz), summarised per infant by the median"
+  measure: "SNR (dB) = PSD peak within +-3 breaths/min of the reference rate over the median PSD of 6-102 breaths/min outside +-6 breaths/min of the reference rate and of its second harmonic (Welch, 30-s Hann segments, 50% overlap)"
+  outputs: "per cohort: median, IQR and SD of SNR across subjects; Spearman correlation of SNR with the reference rate; 95% bootstrap CIs (2,000 resamples of subjects, rng [20261125, 200]); camera by age band"
+  predictions: "(a) the camera's SD of SNR across children exceeds the belt's across infants; (b) the camera's Spearman correlation of SNR with the rate is negative. Descriptive: reported with CIs, no test"
+part3_dose_response:
+  data: "outputs/nchsdb_waveforms.npz as it stands (all windows; reference = airflow rate); tachypnea = rate >= 60"
+  degradation: "additive Gaussian noise with SD = (multiplier) x (window SD), then per-window z-scoring. Cells (mean multiplier, between-infant log-SD, rate slope per 30 breaths/min): clean (0); uniform 0.5, 1.0, 2.0; between_infant 0.5, 1.0, 1.5 (log-normal per infant, mean 1.0); rate_x2, rate_x3 (multiplier proportional to exp(slope * (rate - 60) / 30), mean 1.0); rate_x3_between_infant_1.0. Every multiplier is rescaled so its mean over windows equals the cell's mean exactly. 5 noise draws per cell (1 for clean), rng [20261125, 300 + cell index, draw]"
+  representation: "fixed ROCKET features (8 kernel groups x 96 random kernels, PPV and max; torch generator seed 0), as scripts/nchsdb_headswap.py"
+  read_outs: "ONE estimator for both: standardised features + ridge regression with the penalty chosen from 15 values (1e-2 to 1e5) on 3 infant-grouped inner folds by R^2. Regression read-out: ridge on the rate, score = estimated rate, alert = estimate >= 60. Decision-aware read-out: ridge on the indicator rate >= 60, score = estimated P(rate >= 60)"
+  folds: "5 infant-disjoint folds (rng [20261125, 400]), the same for every cell and draw; STOP if a training fold has fewer than 5 tachypneic infants"
+  outcome: "window-level AUROC of each read-out for rate >= 60; delta = AUROC(decision) - AUROC(regression), averaged over draws; 95% CI from 2,000 infant-cluster bootstrap resamples (rng [20261125, 900]), the same resamples for every cell and draw"
+  hypotheses: "H1: delta(between_infant_1.0) - delta(uniform_1.0) > 0. H2: delta(rate_x3) - delta(uniform_1.0) > 0. One-sided bootstrap p = (1 + #{contrast <= 0}) / (1 + 2000); Holm over H1 and H2; alpha 0.05"
+  descriptive: "every cell's delta and CI; trends over between-infant spread and rate slope; sensitivity and specificity of the regression alert (estimate >= 60); sensitivity of both read-outs at specificity 0.90"
+reading_rule: "(1) Part 1 states what the mechanism predicts; Part 2 shows whether the camera and belt signals meet its precondition; Part 3 tests it on real signals by manipulating only reliability. (2) If H1 and H2 hold, the paper states that the decision-aware advantage appears when measurement precision varies between children or falls with the rate, and not under uniform degradation, consistent with the camera result and the NCHSDB null. If neither holds, the mechanism is not supported on real belt signals with this read-out, and the paper says so. Mixed results are reported as such. (3) Uniform cells are expected to show delta near 0; that is the earlier null, reproduced, not a new finding. (4) NCHSDB windows are within-infant correlated: window-level AUROC is a mechanistic measure, and inference is only by the infant-cluster bootstrap. (5) Nothing here is evidence about screening performance on Pediatric-RR or about external validity"
+validation_before_freeze: "Pre-freeze tests ran on synthetic stand-ins only (sinusoidal breathing with a second harmonic and noise: 30 infants x 12 belt windows, 60 camera children), so no Part 2 or Part 3 number from real data existed at the freeze. Two runs completed end to end (4 cells x 1 draw x 50 resamples; all 10 cells x 2 draws x 100 resamples, 0.8 min); every output and the Holm-adjusted contrasts were produced, and the homogeneous-noise check held (difference exactly 0). A sentinel test showed that the real outputs refuse every test override before anything is written. Part 1 uses no data and gave the values the real run will reproduce: identical ROC curves under homogeneous noise, with the regression alert's sensitivity falling from 0.80 to 0.33 as noise rises (bias -1.2 to -8.5 breaths/min in fast breathers); AUROC gains of 0.003-0.049 as the between-child spread rises, 0.008-0.037 as precision falls with the rate, 0.050 for both; sensitivity at specificity 0.90 higher for the decision read-out by up to 0.12 (0.61 vs 0.73 at x3 per 30/min). The pre-registration simulation that informed the design used the same model with a different seed"
+schedule: "step S43 (analysis, CPU only, ~1 h), after A8R's S40/S41 so the two do not compete for memory"
