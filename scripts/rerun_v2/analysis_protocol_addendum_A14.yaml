@@ -1,0 +1,32 @@
+# Addendum A14 to analysis_protocol_frozen.yaml (deviation D28) — SECONDARY, REPLICATION of addendum A12's
+# dose-response on an independent neonatal cohort.
+# REGISTERED BEFORE A12's RESULT EXISTED (A12 frozen at commit 0b0e213; step S43 not yet run), so it replicates A12's
+# pre-specified hypotheses blind to their outcome. Data: ETNA (Evaluation of Technologies for Neonates in Africa), Aga
+# Khan University Hospital Nairobi, Kenya, 2019; Coleman J et al., Dryad doi:10.5061/dryad.1c59zw3vb (v2021-10-03, CC0),
+# downloaded by the user on 2026-11-25 (archive doi_10_5061_dryad_1c59zw3vb__v20211003.zip, 218,446,940 bytes; its
+# sha256 is recorded at run time) and extracted with path and size checks; the dataset's R scripts were not run.
+# Before registration we looked only at data structure and cohort composition, never at a read-out: the README; the
+# demographic table (35 infants, chronological age 0-34 weeks); the hand counts of 130 epochs (median 47/min, 24 at
+# >= 60), which cannot be aligned to the raw signal because the epochs carry no time stamps; signal sampling and gaps;
+# a visual check of two breath-count rules on 108 sample windows (median difference 1.7/min, correlation 0.97, large
+# disagreements only on weak, paused or irregular capnograms); and the yield of the window builder below (1,129 windows,
+# 34 infants, 315 windows >= 60/min in 25 infants). A first, looser reference rule agreed with the hand counts only
+# weakly at the infant level (Spearman 0.32; the hand-counted minutes are a few of ~4 h per infant), which motivated the
+# stricter quality gate. Requested by the paper team on 2026-11-25 ("Downloaded the Coleman zip, start the
+# replication"). Code: scripts/rerun_v2/rv2_addendum_a14.py (imports rv2_addendum_a12.py unchanged).
+addendum_id: A14
+deviation_id: D28
+frozen_utc: "2026-11-25T11:08:29Z"
+parent_protocols:
+  A12: "analysis_protocol_addendum_A12.yaml, commit 0b0e213 (cells, read-outs, folds, bootstrap, hypotheses H1/H2, Holm)"
+
+population: "ETNA infants with chronological age < 8.7 weeks (< 2 months; WHO cut-off 60/min): 34 of 35 (one infant of 34 weeks excluded)"
+windows: "non-overlapping 60-s windows from the later of the two recordings' starts, on the device's shared clock; each signal linearly interpolated onto 32 Hz (1,920 samples); a window is skipped if a signal covers < 90% of its expected samples or has a gap > 1 s"
+reference: "two rules on the clean capnogram: (a) peaks of a 0.16-s moving average with prominence >= max(3 mmHg, 0.3 x (p95 - p5)) and >= 0.35 s apart, rate = 60 / median interval; (b) hysteresis breaths (fall below p5 + 0.3 x swing, then rise above p5 + 0.6 x swing), rate = 60 / median interval. A window qualifies if p95 >= 15 mmHg, p95 - p5 >= 10 mmHg, both rules find >= 8 breaths, no hysteresis interval exceeds 3 s, the interval coefficient of variation is <= 0.35 and the two rates agree within 5/min; reference = their mean; tachypnea = reference >= 60"
+sampling: "up to 40 qualifying windows per infant, evenly spaced through that infant's qualifying windows (all of them if fewer); no outcome is used to choose windows"
+arm_C_capnogram: "CONFIRMATORY REPLICATION. Input = the capnogram window. A12's Part 3 exactly: the same 10 cells, 5 noise draws, ROCKET features, ridge read-outs on the rate and on the indicator, 5 infant-disjoint folds, 2,000 infant-cluster bootstrap resamples, H1 (between_infant_1.0 vs uniform_1.0) and H2 (rate_x3 vs uniform_1.0), one-sided, Holm, alpha 0.05; A12's seeds"
+arm_P_plethysmogram: "DESCRIPTIVE. Input = the plethysmogram window of the same minute (an indirect front end: breathing appears only as a modulation of the pulse wave, with reliability that varies naturally). The same cells and read-outs; every delta and contrast reported, none tested"
+reliability_profile: "A12's SNR at the reference rate for both inputs: median, SD across infants of the infant median, Spearman correlation with the rate over windows (descriptive)"
+reading_rule: "(1) Arm C replicates A12 on an independent cohort, sensor (capnography) and reference (algorithmic, from the same capnogram); agreement with A12 in the direction of H1/H2 strengthens the mechanism, disagreement is reported as such. (2) Because the reference comes from the clean capnogram itself, Arm C's clean and lightly degraded cells may sit near the AUROC ceiling; a contrast that cannot move off the ceiling is uninformative, not negative. (3) Arm P is the closest analogue of the camera here; its deltas are descriptive. (4) Window-level AUROC is a mechanistic measure; inference is only by the infant-cluster bootstrap. (5) The reference is algorithmic: the hand counts could not be aligned to the raw signal"
+validation_before_freeze: "The window builder ran on the real data (no read-out trained): 1,129 windows from 34 infants, 315 at >= 60/min in 25 infants, reference 24-111/min (median 50); rejections were mostly pauses > 3 s and weak capnograms, and every infant kept 5-40 windows. The full pipeline ran on synthetic stand-ins only (A12's synthetic belt windows for both arms; 4 cells, 1 draw, 50 resamples): every output, both arms' hypotheses with Holm, and the reliability profile were produced. A sentinel test showed that the real outputs refuse every test override before anything is written. A12's read-outs are imported unchanged, so A12's own pre-freeze tests apply to them"
+schedule: "step S45 (analysis, CPU only, ~1 h) after S44"

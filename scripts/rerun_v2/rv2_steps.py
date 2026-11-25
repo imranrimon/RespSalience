@@ -195,6 +195,9 @@ STEPS = (
     #    imperfect reference, human comparators and screen-and-defer; CPU) -------------------------------------------
     Step("S44", "analysis", "A13 clinical framing: IMCI population, effective alert threshold, imperfect reference, human comparators",
          ("S16", "S43"), argv=("rv2_addendum_a13.py",), est="~5 min"),
+    # -- deviation D28, addendum A14: A12's dose-response replicated on ETNA neonates (Kenya; capnogram and pleth) ----
+    Step("S45", "analysis", "A14 replication of A12 on ETNA neonates: capnogram (confirmatory), plethysmogram (descriptive)",
+         ("S44",), argv=("rv2_addendum_a14.py",), est="~1 h"),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -258,6 +261,7 @@ def markers(step: Step) -> list:
         "S42": [O / "addendum_A11" / "results_manifest_addendum_A11.csv"],
         "S43": [O / "addendum_A12" / "results_manifest_addendum_A12.csv"],
         "S44": [O / "addendum_A13" / "results_manifest_addendum_A13.csv"],
+        "S45": [O / "addendum_A14" / "results_manifest_addendum_A14.csv"],
     }
     return m.get(step.sid, [])
 
