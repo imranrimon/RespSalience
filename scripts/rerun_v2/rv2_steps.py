@@ -191,6 +191,10 @@ STEPS = (
     #    NCHSDB dose-response; CPU). After A8R so the two never compete for memory -----------------------------------
     Step("S43", "analysis", "A12 mechanism: theory, camera vs belt reliability, NCHSDB dose-response (H1, H2)",
          ("S02", "S41"), argv=("rv2_addendum_a12.py",), est="~15 min"),
+    # -- deviation D27, addendum A13: clinical framing of the registered predictions (population, measurement range,
+    #    imperfect reference, human comparators and screen-and-defer; CPU) -------------------------------------------
+    Step("S44", "analysis", "A13 clinical framing: IMCI population, effective alert threshold, imperfect reference, human comparators",
+         ("S16", "S43"), argv=("rv2_addendum_a13.py",), est="~5 min"),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -253,6 +257,7 @@ def markers(step: Step) -> list:
         "S41": [O / "addendum_A8R" / "results_manifest_addendum_A8R.csv"],
         "S42": [O / "addendum_A11" / "results_manifest_addendum_A11.csv"],
         "S43": [O / "addendum_A12" / "results_manifest_addendum_A12.csv"],
+        "S44": [O / "addendum_A13" / "results_manifest_addendum_A13.csv"],
     }
     return m.get(step.sid, [])
 

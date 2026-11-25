@@ -1,0 +1,33 @@
+# Addendum A13 to analysis_protocol_frozen.yaml (deviation D27) — SECONDARY, DESCRIPTIVE: clinical framing of the
+# registered Pediatric-RR predictions.
+# REGISTERED AFTER every registered Pediatric-RR result was known (F-family, A1, A2.1, A5, A11 and the operating
+# points). A13 trains, selects and re-runs nothing: its inputs are the saved, registered predictions
+# (predictions/primary_ensemble/primary_ensemble.csv, nested_decisions_full_6seed.csv, predictions/prism_clean/
+# prism_clean.csv) and the dataset's own metadata. The pre-registration looked only at the counts of cough and
+# difficult breathing (329 of 332 children have one or the other). Requested by the paper team on 2026-11-25 ("Can you
+# do the strongest additions fix?", "Do the steps-by-steps improvements"). Code: scripts/rerun_v2/rv2_addendum_a13.py.
+addendum_id: A13
+deviation_id: D27
+frozen_utc: "2026-11-25T10:40:48Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+
+part1_population: "counts (and tachypnea) by cough and difficult breathing, history or observed, from the dataset metadata; IMCI-eligible = any of the four"
+part2_measurement_range:
+  systems: "RespSalience primary ensemble (pred_rr_bpm, the expected rate of the salience read-out) and PRISM clean (its rate estimate)"
+  by_bin: "per age band and pooled: n, mean reference, mean estimate, bias, SD of the error and MAE in reference-rate bins <30, 30-40, 40-50, 50-60, 60-70, >=70 breaths/min"
+  effective_alert_threshold: "per age band: isotonic (increasing) fit of the estimate on the reference rate; the effective alert threshold is the lowest reference rate at which the fitted estimate reaches the band's WHO cut-off (60, 50, 40); 'not reached' if it never does within the observed range. 95% interval from 2,000 bootstrap resamples of the band's children (rng [20261125, 20]), with the share of resamples in which it is not reached. Also the linear calibration slope and the highest fitted estimate"
+  reading: "an effective threshold well above the WHO cut-off, or not reached, means that regression-then-threshold cannot alert at the clinical cut-off by construction (the WHO cut-off lies above the estimate's upper limit of quantitation, in the sense of CLSI EP17)"
+part3_imperfect_reference:
+  model: "plausible reference RR* = consensus + e, e ~ N(0, sigma^2) independently per child; tachypnea* = RR* >= the age band's cut-off"
+  sigma: "1.35 breaths/min primary (residual error of the video-expert-panel consensus against a paediatrician quality-control panel, limits of agreement -3.0 to +2.3); 1.0 and 2.0 as sensitivity; 0 = the registered reference"
+  metrics: "per age band and pooled, for each system: AUROC of the tachypnea score; sensitivity and specificity of the WHO rule on the estimated rate; for the primary ensemble also the registered nested operating point. Mean and 2.5-97.5 percentiles over 2,000 draws (rng [20261125, 30, sigma index]); children whose label flips in >= 5% of draws"
+  reading: "descriptive: how much of each registered metric depends on reference error near the cut-off, especially under 2 months (10 positives)"
+part4_human_comparators:
+  comparators: "accuracy for fast breathing against the same video-expert-panel reference in the same RESPIRE population (Bangladesh): trained physicians' manual counts Se 0.984 / Sp 0.967 (67.9% of counts within +-2 breaths/min) and community health care providers' Se 1.000 / Sp 0.956 (77.7%) (Khan AM, PhD thesis, University of Edinburgh 2023); the ChARM automated counter Se 0.958 / Sp 0.935 (68.1%) (Khan AM et al., BMC Digital Health 2025;3:32); routine non-physician health workers, pooled, Se 0.78 / Sp 0.86 (median 39% within +-2) (Khan AM et al., J Glob Health 2022;12:04037). Cross-study, not paired: different subsets of children, and the counters read the recordings the panel read"
+  matched_sensitivity: "per age band and pooled: the primary score's specificity at the highest cut-off whose sensitivity reaches each comparator's; beside it the registered WHO rule and nested operating point (registered reference)"
+  screen_and_defer: "rank all children by |tachypnea score - the nested cut-off of their outer fold and age band| (selected_thresholds.csv, chosen on inner folds; no outer label used); defer the nearest 0, 5, 10, 15, 20, 30, 40 or 50% to a simulated manual count = reference + N(0, sd^2), sd = 2 / Phi^-1((1 + share within +-2) / 2) (trained physicians: 67.9%; routine health workers: 39%), fast breathing = count >= the band's cut-off; everyone else keeps the camera's nested decision. Sensitivity and specificity (mean, 2.5-97.5 percentiles over 2,000 draws, rng [20261125, 40, counter]) per band and pooled, the number of manual counts, and whether the mean meets a triage-style goal of Se >= 0.90 with Sp >= 0.70; the simulated counter alone beside it"
+  check: "the registered nested decisions must equal score >= the registered cut-off for all 332 children; STOP otherwise"
+  reading: "descriptive. The comparison with trained counters is the honest benchmark for this population; screen-and-defer shows how many manual counts a camera triage would save at a given sensitivity, under the stated error model (simulated counts get harder near the cut-off, as real ones do; errors are assumed independent of the camera's). It is not evidence that such a workflow was tested"
+validation_before_freeze: "Pre-freeze tests ran on synthetic stand-ins only (332 simulated children with compressed rate estimates and noisy scores), so no A13 number from real data existed at the freeze. Two runs completed end to end (200 draws and 200 bootstrap resamples); every output and 290 manifest rows were produced; the count-error model gave counter SDs of 2.0 (trained physicians) and 3.9 (routine health workers) breaths/min. A sentinel test showed that the real outputs refuse every test override before anything is written. Structural input checks on the real registered files, using no outcome: all 332 children appear in each file with identical reference rates; the nested decisions equal score >= the registered cut-off for all 332; the nested file's scores equal the primary ensemble's exactly. The comparators' numbers come from a literature search (published, verified on the source pages) done for this addendum"
+schedule: "step S44 (analysis, CPU, minutes) after S43"
