@@ -1,0 +1,44 @@
+# Addendum A11 to analysis_protocol_frozen.yaml (after A1-A10 and A8R; deviation D25) — SECONDARY, DESCRIPTIVE: a model
+# check of A5.1 and a calibrated MDE80 for every paired-DeLong AUROC test.
+# REGISTERED AFTER A5.1's RESULT WAS KNOWN, and after a pre-registration diagnostic on the real predictions.
+# A5.1 (positive control, S27) simulated each A2.1 test from a binormal model of its own children and found the power at
+# the analytic MDE80 (2.8016 x DeLong SE) outside 0.70-0.90 for 20 of 29 rows, below 0.70 for 12. Before registering,
+# a read-only diagnostic (scratch script, no project output, no MDE search) compared, for all 48 tests in scope, the
+# standard deviation of the AUROC difference under A5.1's binormal model with the observed DeLong SE and with a
+# model-free class-stratified paired bootstrap. The binormal SD was up to 2.8 times the DeLong SE for the near-identical
+# and near-ceiling pairs (matched85 vs RespSalience 12-60 mo 2.76, read-out comparison 12-60 mo 2.73, NCHSDB-pretraining
+# rows 1.81-2.60), while the bootstrap SD matched the DeLong SE for every test; across A5.1's 29 rows, the power at the
+# analytic MDE80 fell as the binormal ratio rose (Spearman -0.87). An earlier draft of A11 (MDE80 simulated from the
+# same binormal model) was dropped before registration for this reason; it was tested on synthetic data only and never
+# estimated anything from real predictions.
+# A11 changes no test, p-value, interval, q-value, analytic MDE80 or significance statement of any earlier analysis;
+# A5.1 stays reported exactly as registered. Requested by the paper team ("yes, pre-register A11", 2026-11-24; "yes" to
+# the revised design, 2026-11-25). Code: scripts/rerun_v2/rv2_addendum_a11.py (CPU only).
+addendum_id: A11
+deviation_id: D25
+frozen_utc: "2026-11-25T08:21:51Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (sha256 at freeze f70ffb29...)"
+  A2: "analysis_protocol_addendum_A2.yaml, commit 87a1e17 (analytic MDE80 = 2.8016 x DeLong SE; underpowered-null rule)"
+  A5: "analysis_protocol_addendum_A5.yaml, commit 81f855d (A5.1 binormal model, rank-based normal scores, bounds 0.501-0.999)"
+
+scope: "the 48 paired-DeLong AUROC tests that print an analytic MDE80: A2.1 table 29 (frozen F1/F2 and A1 rows), A3 4, A4 4, A5.5 heads 8, A6.2 1, A7 2 (T2, T5). Each is rebuilt from its saved predictions and must reproduce its table's n, positives, p-value, AUROC difference and analytic MDE80"
+checks:
+  inputs: "the rebuild above (p within 1e-9 relative, difference and MDE80 within 1e-9); STOP otherwise"
+  batch_delong: "the vectorised DeLong equals compare_clinical_models.delong_test (|dp| <= 1e-10, same decision) on 200 planted bootstrap resamples per test (duplicated children, so tied scores); STOP otherwise"
+  a51: "for the 29 A2.1 rows the binormal fit equals A5.1's (AUROCs and correlations within 1e-12), and A5.1's rejection rates at its own planted values (0 and 1 x the analytic MDE80) are reproduced within 4 combined Monte Carlo SEs (10,000 replicates per point); STOP otherwise"
+part1_model_adequacy:
+  per_test: "DeLong SE; SD of the AUROC difference over 2,000 class-stratified paired bootstrap resamples; SD over 2,000 data sets simulated from A5.1's binormal model at the observed binormal AUROCs; the ratio of each SD to the DeLong SE; the within-class Spearman correlation of the two systems' scores (positives, negatives) beside the binormal correlations; A5.1's power at the analytic MDE80 (A2.1 rows)"
+  descriptive_marker: "an SD within 25% of the DeLong SE (ratio 0.8-1.25). The band was chosen after the diagnostic and is descriptive only"
+  summary: "Spearman correlation between A5.1's power at the analytic MDE80 and the binormal ratio over the 29 rows; the number of A5.1 rows with power < 0.70 whose binormal ratio exceeds 1.25"
+part2_calibrated_mde80:
+  population: "the test's own children; positives and negatives resampled separately with replacement (n and positives fixed), the two systems' scores kept in pairs; each system's scores replaced by its rank-based normal scores (A5.1's transform; AUROC unchanged)"
+  planting: "for a signed difference delta (> 0 favours system a): targets theta_bar + delta/2 and theta_bar - delta/2, theta_bar = mean of the two observed empirical AUROCs, the centre moved only as far as needed to keep both in [0.501, 0.999]. Each target is reached by adding one constant to that system's normal scores of the positive children (the smallest constant whose empirical AUROC in the observed sample reaches the target). Within-class ranks, and so the two systems' observed agreement on each child, are unchanged"
+  power: "share of 10,000 resamples in which the frozen DeLong test gives p < 0.05 (an undefined p is not a rejection); the same resamples for every delta and both directions of a test (common random numbers, numpy default_rng([20261124, test row, chunk]))"
+  mde80: "the smallest delta in [0, 0.498] with power >= 0.80, by 14-step bisection, in each direction; not reached if the power at 0.498 is below 0.80. Monte Carlo interval from the local slope (power at 0.95 and 1.05 x the MDE80). A test's calibrated MDE80 is the one in the direction of its observed difference; the other direction is reported beside it"
+  curves: "power at 0, 0.5, 1, 1.5, 2 and 3 x the analytic MDE80, both directions"
+  size: "power at delta = 0 reported; outside 0.025-0.075 flagged"
+  reclassification: "underpowered null (A2's rule) = p >= 0.05 and |observed difference| < MDE80; reported with the analytic MDE80 (as registered) and with the calibrated MDE80 (a not-reached MDE80 counts as underpowered), side by side"
+validation_before_freeze: "Power was estimated before the freeze on synthetic data only (scratch tools/a11_test_bootstrap.py; no real prediction was resampled for a power or an MDE80). targets() and shift_for() reach every target (realised AUROC within 5e-5 of targets from 0.501 to 0.999); the vectorised DeLong equals the frozen delong_test on tied resamples (max |dp| 2.2e-16). Calibration in six worlds whose true power function is known (truth from fresh samples of the generating process): mean calibrated MDE80 from one sample (16 samples per world, 2,000 resamples) against the truth, analytic MDE80 beside it: a. binormal mid-range (n 332 / 84 positives, AUROC 0.80, rho 0.6) 0.0730 vs 0.0729 (analytic 0.0733); b. binormal near-ceiling (n 160 / 29, AUROC 0.97, rho 0.95; binormal SD / DeLong SE 1.36) 0.0245 vs 0.0235 (analytic 0.0172, -27%); c. non-binormal (shared latent difficulty plus t3 noise; n 332 / 84, AUROC 0.93) 0.0201 vs 0.0196 (analytic 0.0191); e. near-identical systems, ratio 2.2 (real-like; the flagged real tests: 1.5-2.8) 0.0232 vs 0.0227 (+2%; analytic -11%); f. near-identical, ratio 3.8: 0.0150 vs 0.0133 (+13%; analytic -17%); d. extreme near-identical, ratio 12 (stress case, reported without pass/fail): 0.0084 vs 0.0059 (+42%; analytic -36%). In every world the size at delta 0 matched the true size of the DeLong test, which is itself conservative near the ceiling and for near-identical systems (0.002-0.024). One power evaluation at n 332 with 10,000 resamples takes 0.8 s. Real-input checks, run before the freeze into scratch with --checks-only (no adequacy table, no power, no calibrated MDE80): all 48 tests rebuilt (n, positives, p-value, difference and analytic MDE80 exact; batch p within 2.7e-14 relative); batch DeLong on planted tied resamples max |dp| 7.3e-14; A5.1's 29 binormal fits reproduced and its 58 rejection rates matched within 2.6 combined Monte Carlo SEs (mean 0.75)"
+reading_rule: "descriptive. (1) The analytic MDE80 printed beside every test stays as registered; A11 adds the calibrated value beside it. (2) Where A5.1's binormal SD is outside 25% of the DeLong SE while the bootstrap SD is inside, A5.1's power at the analytic MDE80 reflects its model rather than the MDE80. (3) The planting moves all of a system's positive children together, so it keeps the two systems' observed agreement; a real difference that also adds disagreement between two near-identical systems would need a larger difference to be detected, so for those pairs the calibrated MDE80 is a lower bound in that sense. (4) Under the planted alternative, the synthetic validation (validation_before_freeze) found the calibrated MDE80 within 4% of the true MDE80 except for near-identical systems, where it erred high (+13% at a binormal SD / DeLong SE of 3.8, +42% in the extreme stress case) while the analytic MDE80 erred low (-17%, -36%); in every world with a ratio above 1.25 the truth lay between the two. For a test whose binormal SD / DeLong SE exceeds 1.25, the true MDE80 is therefore read as lying between the analytic and the calibrated values, not at either (point 3 applies on top)"
+schedule: "step S42 (analysis, CPU, ~30-60 min) after S12, S23, S24, S26, S27, S28 and S32; run beside the A8R extraction (S40), which it does not touch"

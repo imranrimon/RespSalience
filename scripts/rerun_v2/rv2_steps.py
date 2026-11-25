@@ -184,6 +184,9 @@ STEPS = (
          ("S34",), ("a8r_air_recover",), est="~4.5 h"),
     Step("S41", "analysis", "A8R recovered and combined external rate check (A8's 37-clip result unchanged)",
          ("S40", "S35"), argv=("rv2_external_air_recover.py", "analyze"), est="~10 min"),
+    # -- deviation D25, addendum A11 (registered after A5.1's result): model check + calibrated MDE80 (CPU) ------------
+    Step("S42", "analysis", "A11: A5.1 model check and calibrated MDE80 (shifted paired bootstrap) for the 48 DeLong tests",
+         ("S12", "S23", "S24", "S26", "S27", "S28", "S32"), argv=("rv2_addendum_a11.py",), est="~45 min"),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -244,6 +247,7 @@ def markers(step: Step) -> list:
         "S39": [O / "addendum_A10" / "results_manifest_addendum_A10.csv"],
         "S40": [O / "addendum_A8R" / "extract_DONE.json"],
         "S41": [O / "addendum_A8R" / "results_manifest_addendum_A8R.csv"],
+        "S42": [O / "addendum_A11" / "results_manifest_addendum_A11.csv"],
     }
     return m.get(step.sid, [])
 
