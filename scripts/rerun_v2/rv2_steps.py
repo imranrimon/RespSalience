@@ -204,6 +204,9 @@ STEPS = (
     # -- deviation D30, addendum A16: speed augmentation of the read-out, inner folds only (exploratory; GPU, run by hand)
     Step("S47", "analysis", "A16 speed augmentation (exploratory, inner folds): augmented vs registered inner ensemble",
          ("S15", "S46"), argv=("rv2_addendum_a16.py", "analyze"), est="~5 min after ~45 min of GPU training"),
+    # -- deviation D31, addendum A17 (POST HOC): H2 retest by rate jitter + misspecification test (CPU) ----------------
+    Step("S48", "analysis", "A17 (post hoc) mechanism: H2 retest by rate jitter (leak-guarded) and a misspecification test",
+         ("S43", "S45"), argv=("rv2_addendum_a17.py",), est="~20 min"),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -270,6 +273,7 @@ def markers(step: Step) -> list:
         "S45": [O / "addendum_A14" / "results_manifest_addendum_A14.csv"],
         "S46": [O / "addendum_A15" / "results_manifest_addendum_A15.csv"],
         "S47": [O / "addendum_A16" / "results_manifest_addendum_A16.csv"],
+        "S48": [O / "addendum_A17" / "results_manifest_addendum_A17.csv"],
     }
     return m.get(step.sid, [])
 
