@@ -198,6 +198,9 @@ STEPS = (
     # -- deviation D28, addendum A14: A12's dose-response replicated on ETNA neonates (Kenya; capnogram and pleth) ----
     Step("S45", "analysis", "A14 replication of A12 on ETNA neonates: capnogram (confirmatory), plethysmogram (descriptive)",
          ("S44",), argv=("rv2_addendum_a14.py",), est="~1 h"),
+    # -- deviation D29, addendum A15: youngest-band alert rules on the inner folds only (exploratory; CPU) -------------
+    Step("S46", "analysis", "A15 youngest band (exploratory, inner folds): age-unified cut-offs and FFT fallback vs the registered rule",
+         ("S15",), argv=("rv2_addendum_a15.py",), est="~5 min"),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -262,6 +265,7 @@ def markers(step: Step) -> list:
         "S43": [O / "addendum_A12" / "results_manifest_addendum_A12.csv"],
         "S44": [O / "addendum_A13" / "results_manifest_addendum_A13.csv"],
         "S45": [O / "addendum_A14" / "results_manifest_addendum_A14.csv"],
+        "S46": [O / "addendum_A15" / "results_manifest_addendum_A15.csv"],
     }
     return m.get(step.sid, [])
 

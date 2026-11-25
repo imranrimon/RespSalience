@@ -1,0 +1,27 @@
+# Addendum A15 to analysis_protocol_frozen.yaml (deviation D29) — EXPLORATORY, INNER FOLDS ONLY: the youngest band's
+# alert rule.
+# REGISTERED AFTER all registered results were known, including F6 (the FFT-argmax rule detected fewer children at
+# >= 60/min than the regression rule on the outer folds: 18 vs 26 of 37, p = 0.021; under 2 months 2 vs 2 of 10) and
+# the nested operating points (under 2 months: sensitivity 0.60, specificity 0.89 on the outer folds). A15 reads no
+# outer-test prediction, signal or label: it develops alternatives on the inner folds, where the registered rule was
+# fitted, so that a later confirmatory test (on new data, or a powered and pre-registered outer test) has one candidate.
+# Motivated by the literature study of 2026-11-25 (docs/CROSS_DOMAIN_RESEARCH_2026-11-25.md: extended logistic regression
+# across thresholds, Messner et al., MWR 2014; covariate-dependent thresholds, Steland 2026). Requested by the paper team
+# on 2026-11-25 ("Can you do that?" -- the three high-rate methods). This addendum covers two of the three; speed
+# augmentation of the read-out needs GPU retraining and gets its own addendum. Code: scripts/rerun_v2/rv2_addendum_a15.py.
+addendum_id: A15
+deviation_id: D29
+frozen_utc: "2026-11-25T11:13:08Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml (operating_point: largest cut-off with calibration sensitivity >= 0.70, per outer fold and band, pooled fallback below 5 positives)"
+
+inputs: "predictions/inner_oof/inner_oof_ensemble_full_6seed.csv (1,328 rows: each child once per outer fold in which it is an outer-training child); each child's inner flow waveform from the inner extractor of the inner fold in which it is 'inner_val' (data/pedrr_signals_learned_innerfold); STOP if any row has no such waveform or two"
+evaluation: "leave-one-inner-fold-out within each outer fold: every rule is fitted on three inner folds' rows and applied to the fourth; the 1,328 held-out decisions are pooled"
+rules:
+  R0: "the registered rule, refitted on the three folds"
+  R1: "one model across the three WHO cut-offs: logistic regression of tachypnea on logit(score) with a common slope and one intercept per band (unpenalised); per band, the largest cut-off whose model-based sensitivity (fitted probabilities of the band's fitting children with scores at or above the cut-off, over the band total) is >= 0.70"
+  R2: "R0, plus an alert for every child under 2 months whose FFT-argmax rate is >= 60/min (the frozen F6 rule: acquisition_limit_probe.analyse_signal(flow, ., 0.15, 1.80, 0.10, 3.0, 3); the argmax does not use the reference rate)"
+outcomes: "sensitivity and specificity per band and pooled, with 95% intervals from 2,000 child-cluster bootstrap resamples (rng [20261125, 50]); the paired differences R1 - R0 and R2 - R0 with intervals. Descriptive: no test"
+reading_rule: "Exploratory. A rule is a candidate for confirmation only if, under 2 months, it raises sensitivity without a larger loss of specificity and does not lower pooled performance. Inner-fold children recur across outer folds (each child up to 4 times), and the under-2-month band has few positives, so intervals are wide; nothing here is a claim about the outer test or about deployment"
+validation_before_freeze: "The full pipeline ran on synthetic stand-ins (5 outer folds x 264 children; 100 resamples): every output was produced, and R2 changed decisions only under 2 months, as specified. A structural check on the real inputs used no label: all 1,328 inner predictions mapped to exactly one inner_val waveform (4 inner folds in every outer fold), and the frozen FFT rule returned a finite argmax for all 1,328. A sentinel test showed that the real outputs refuse every test override before anything is written"
+schedule: "step S46 (analysis, CPU, minutes); can run beside A8R (light)"
