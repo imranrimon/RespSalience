@@ -201,6 +201,9 @@ STEPS = (
     # -- deviation D29, addendum A15: youngest-band alert rules on the inner folds only (exploratory; CPU) -------------
     Step("S46", "analysis", "A15 youngest band (exploratory, inner folds): age-unified cut-offs and FFT fallback vs the registered rule",
          ("S15",), argv=("rv2_addendum_a15.py",), est="~5 min"),
+    # -- deviation D30, addendum A16: speed augmentation of the read-out, inner folds only (exploratory; GPU, run by hand)
+    Step("S47", "analysis", "A16 speed augmentation (exploratory, inner folds): augmented vs registered inner ensemble",
+         ("S15", "S46"), argv=("rv2_addendum_a16.py", "analyze"), est="~5 min after ~45 min of GPU training"),
 )
 BY_ID = {s.sid: s for s in STEPS}
 GATES = {"S02": ("outer", OUTER), "S14": ("inner", INNER), "S20": ("loso", LOSO)}
@@ -266,6 +269,7 @@ def markers(step: Step) -> list:
         "S44": [O / "addendum_A13" / "results_manifest_addendum_A13.csv"],
         "S45": [O / "addendum_A14" / "results_manifest_addendum_A14.csv"],
         "S46": [O / "addendum_A15" / "results_manifest_addendum_A15.csv"],
+        "S47": [O / "addendum_A16" / "results_manifest_addendum_A16.csv"],
     }
     return m.get(step.sid, [])
 

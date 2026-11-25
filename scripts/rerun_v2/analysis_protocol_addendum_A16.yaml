@@ -1,0 +1,27 @@
+# Addendum A16 to analysis_protocol_frozen.yaml (deviation D30) — EXPLORATORY, INNER FOLDS ONLY: speed augmentation of
+# the RespSalience read-out for the high-rate blind spot.
+# REGISTERED AFTER all registered results were known, and after A15 (inner folds: under 2 months the registered rule gave
+# sensitivity 0.600 / specificity 0.911). No outer-test prediction, signal or label is read. Motivated by the literature
+# study of 2026-11-25 (docs/CROSS_DOMAIN_RESEARCH_2026-11-25.md): speed / frequency augmentation widened the rate range of
+# camera heart-rate models (SiNC, CVPR 2023; SimPer, ICLR 2023; Vance et al., CVPM 2023; Li et al., arXiv 2507.04306).
+# Requested by the paper team on 2026-11-25 ("start the speed augmentation now"). Design facts that shaped it: the
+# read-out's rate grid is 6-90/min (train_resp_salience_ssl.BINS), so augmented rates are capped at 88; Pediatric-RR
+# clips are ~60 s, so a sped-up window is mirror-extended back to 57.6 s. Stated limit: speeding up a slow breather does
+# not reproduce the shallow, irregular pattern of real fast breathing. Code: scripts/rerun_v2/rv2_addendum_a16.py.
+addendum_id: A16
+deviation_id: D30
+frozen_utc: "2026-11-25T11:30:13Z"
+parent_protocols:
+  frozen: "analysis_protocol_frozen.yaml; respsalience_config_frozen.yaml (inner role: 20 inner folds x 6 seeds, 70 epochs, batch 16, Adam 1e-3, weight decay 1e-4)"
+  A15: "analysis_protocol_addendum_A15.yaml (rules R0 and R1, leave-one-inner-fold-out)"
+
+training: "the registered inner fits (rv2_train_salience.fit_plan, load_signals, constants; train_resp_salience_ssl network, prep, Gaussian target, set_seed(deterministic)), imported unchanged, with one change in the training loop: in every epoch each training waveform is, with probability 0.5, replaced by speed_up(x, s) with s ~ U(1, min(2, 88 / rate)) (skipped when that upper limit is <= 1.05), and its target by the Gaussian at rate x s. speed_up: linear interpolation of x at times s x i for i < N/s, mirror extension back to N = 1,440 samples, then the registered prep() (detrend, 0.1-1.7 Hz band-pass, z-score). Augmentation draws: numpy default_rng([20261125, outer, inner, seed]), separate from the registered shuffle RNG"
+fits: "20 inner folds x 6 seeds = 120, each predicting its inner-validation children as registered; models/a16_speedaug/; GPU, after free RAM >= 4 GB"
+check: "before any augmented fit: the same code with augmentation off must reproduce the registered inner fit outer0_inner0 seed 0 (predicted rate and tachypnea score within 1e-6 for every child); STOP otherwise"
+analysis:
+  ensembles: "per outer fold and child, the mean over the 6 seeds of the tachypnea score and the estimated rate, for the augmented and the registered inner fits; the registered reconstruction must equal predictions/inner_oof/inner_oof_ensemble_full_6seed.csv (1e-9); STOP otherwise"
+  rules: "A15's R0 and R1 (leave-one-inner-fold-out), and the regression rule (estimated rate >= the WHO cut-off), on both ensembles"
+  metrics: "per band and pooled: sensitivity and specificity of R0, R1 and the regression rule; AUROC of the score; among children with reference >= 60/min, the share whose estimated rate is >= 60 and the mean bias of the estimate. Differences augmented - registered, with 95% intervals from 2,000 child-cluster bootstrap resamples (rng [20261125, 60])"
+reading_rule: "Exploratory. Speed augmentation is a candidate for confirmation only if, under 2 months, it raises the sensitivity of R0 (or of the regression rule) without a larger loss of specificity, and does not lower pooled AUROC. A smaller high-rate bias with no gain in detection is reported as such. Inner-fold children recur across outer folds and the youngest band has few positives; nothing here is a claim about the outer test"
+validation_before_freeze: "No augmented model existed at the freeze. The speed-up transform passed a unit test on CPU: for sinusoidal breathing at 24, 30 and 40/min with a harmonic, the spectral peak after speed_up(x, s) sat at rate x s within the 1.04/min resolution for s = 1.0, 1.3, 1.7, 2.0, with N samples, finite values and unit SD. The analysis stage ran on a stand-in in which the 'augmented' models were copies of the registered inner models: every difference was exactly 0, and the code reproduced the saved registered inner ensemble. A sentinel test showed that the real outputs refuse every test override before anything is written. The GPU reproduction check (augmentation off vs the registered fit) runs as the first step of training, before any augmented fit; free RAM was 1.5 GB at the freeze, so training waits for >= 4 GB"
+schedule: "step S47: train (GPU, ~45 min, after A8R frees memory), then analyze (CPU, minutes)"
