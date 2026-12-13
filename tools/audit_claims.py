@@ -41,6 +41,13 @@ SOURCES = ["prism_breath.tex", "appendix_additions.tex", "appendix_evals.tex",
 # because nothing checked it, so these are audited for AGREEMENT, not for derivation.
 MD_SOURCES = ["README.md", "dist/respsalience-weights-v1/README.md"]
 
+# Result-like numbers stated by the CURRENT manuscript (the JBHI submission, which is edited outside this
+# repository), one per line, extracted with NUM by --write-claimed. README.md describes that manuscript, so
+# when this file exists the README is checked against it instead of the earlier manuscript in this folder.
+# Regenerate it whenever the paper changes:
+#     python tools/audit_claims.py --write-claimed main.tex supplement.tex
+CLAIMED = MS / "claimed_values.txt"
+
 # A "result" number: 3-decimal metrics, p-values, percentages, and 2-decimal rates. Deliberately
 # excludes years, reference numbers, section numbers and table geometry.
 NUM = re.compile(r"(?<![\w.])(\d\.\d{2,3}|\d{1,3}\.\d\\?%|\d{1,3}\\%|\d+\.\d+\{?\\?times)")
@@ -99,8 +106,46 @@ def manuscript_values():
     return vals
 
 
-def audit_markdown(known):
-    """Flag numbers in reader-facing Markdown that neither the manuscript nor the harness states."""
+def tex_numbers(text):
+    """Result-like numbers in LaTeX source (comments stripped), as floats."""
+    out = []
+    for line in strip_comments(text).splitlines():
+        for m in NUM.finditer(line):
+            try:
+                out.append(float(re.sub(r"[\\%a-z{}]", "", m.group(1))))
+            except ValueError:
+                continue
+    return out
+
+
+def claimed_values():
+    """The current manuscript's numbers from CLAIMED, as rounded strings; empty if the file is absent."""
+    vals = set()
+    if CLAIMED.exists():
+        for line in CLAIMED.read_text(encoding="utf-8").splitlines():
+            s = line.split("#", 1)[0].strip()
+            if s:
+                v = float(s)
+                vals.update({f"{v:.3f}", f"{v:.2f}", f"{v:.1f}"})
+    return vals
+
+
+def write_claimed(paths):
+    """Write CLAIMED from the current manuscript's LaTeX files."""
+    vals = set()
+    for p in paths:
+        vals.update(tex_numbers(Path(p).read_text(encoding="utf-8", errors="ignore")))
+    head = ("# Result-like numbers stated in the current manuscript and its supplement, one per line.\n"
+            "# Written by: python tools/audit_claims.py --write-claimed " + " ".join(Path(p).name for p in paths) + "\n"
+            "# README.md is checked against these values (tools/audit_claims.py --strict).\n")
+    CLAIMED.write_text(head + "".join(f"{v:g}\n" for v in sorted(vals)), encoding="utf-8", newline="\n")
+    print(f"wrote {len(vals)} values to {CLAIMED.relative_to(ROOT)}")
+
+
+def audit_markdown(known, readme_known=None):
+    """Flag numbers in reader-facing Markdown that neither the manuscript nor the harness states.
+
+    README.md is checked against readme_known (the current manuscript's numbers) when that is given."""
     bad = 0
     print("\nMARKDOWN AGREEMENT (numbers the paper does not claim)")
     print("-" * 82)
@@ -108,6 +153,7 @@ def audit_markdown(known):
         p = ROOT / src
         if not p.exists():
             continue
+        ref = readme_known if (src == "README.md" and readme_known) else known
         stale, n = [], 0
         in_code = False
         for i, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines()):
@@ -125,10 +171,11 @@ def audit_markdown(known):
                 if v > 1000 or (v == int(v) and v < 10):
                     continue
                 n += 1
-                if not any(f"{v:.{d}f}" in known for d in (3, 2, 1)):
+                if not any(f"{v:.{d}f}" in ref for d in (3, 2, 1)):
                     stale.append((i + 1, m.group(1), line.strip()[:78]))
         flag = "OK" if not stale else f"{len(stale)} UNMATCHED"
-        print(f"  {src:46s} {n:>4d} numbers   {flag}")
+        against = "  (vs current manuscript)" if ref is readme_known and readme_known else ""
+        print(f"  {src:46s} {n:>4d} numbers   {flag}{against}")
         for ln, raw, ctx in stale[:12]:
             print(f"      L{ln:<4d} {raw:>8s}  {ctx}")
         bad += len(stale)
@@ -144,7 +191,12 @@ def main():
     ap.add_argument("--dupes", action="store_true")
     ap.add_argument("--strict", action="store_true",
                     help="exit non-zero if reader-facing Markdown states a number the paper does not")
+    ap.add_argument("--write-claimed", nargs="+", metavar="TEX",
+                    help="write manuscript/claimed_values.txt from the current manuscript's LaTeX files and exit")
     a = ap.parse_args()
+    if a.write_claimed:
+        write_claimed(a.write_claimed)
+        return 0
 
     covered = verifier_values()
     per_section = defaultdict(lambda: {"n": 0, "cov": 0, "miss": []})
@@ -215,7 +267,7 @@ def main():
             where = ", ".join(f"{s}:{ln}" for s, ln, _ in sites[:6])
             print(f"  {v}  x{len(sites):<3d} {where}")
 
-    md_bad = audit_markdown(covered | manuscript_values())
+    md_bad = audit_markdown(covered | manuscript_values(), claimed_values())
     return 1 if (a.strict and md_bad) else 0
 
 

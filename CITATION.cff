@@ -13,17 +13,19 @@ authors:
 identifiers:
   - type: doi
     value: 10.5281/zenodo.22657054
-    description: Trained model weights and per-fold predictions
+    description: >-
+      Outputs of the earlier pipeline (superseded; not used by the
+      manuscript's main analyses)
 repository-code: 'https://github.com/imranrimon/RespSalience'
 abstract: >-
-  Reference implementation and reproduction artifact for decision-aware
-  respiratory screening from RGB video. The proposed model, RespSalience,
-  emits a distribution over respiratory rates and forms the tachypnea
-  decision by integrating the probability mass above the WHO age threshold,
-  rather than regressing a rate and thresholding the point estimate. The
+  Reference implementation for decision-aware tachypnea screening in
+  children from RGB video. The proposed model, RespSalience, predicts a
+  distribution over respiratory rates and scores tachypnea as the mass of
+  that distribution at or above the World Health Organization age
+  threshold, rather than thresholding a point estimate of the rate. The
   repository also contains PRISM-Breath, the multimodal regression baseline
-  it is compared against, and the analysis code that reproduces every
-  quantitative claim in the manuscript.
+  it is compared against, and the analysis code behind the manuscript's
+  results, including the leakage-free rerun pipeline and its dated addenda.
 keywords:
   - respiratory rate
   - tachypnea
@@ -36,9 +38,9 @@ license-url: 'https://github.com/imranrimon/RespSalience/blob/main/LICENSE'
 references:
   - type: article
     title: >-
-      Beyond Respiratory-Rate Regression: Decision-Aware Modeling for
-      Contactless Pediatric Tachypnea Screening
+      Detecting Fast Breathing in Children: Decision-Aware Read-Outs for
+      Camera-Based Tachypnea Screening
     authors:
       - family-names: Hossain
         given-names: Muhammad Imran
-    status: preprint
+    status: in-preparation
