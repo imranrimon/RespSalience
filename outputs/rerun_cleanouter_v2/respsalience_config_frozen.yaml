@@ -1,0 +1,61 @@
+# RespSalience configuration, FROZEN for the clean-outer v2 rerun (handoff section 3).
+# The network, rate grid, target, preprocessing and optimiser are IMPORTED unchanged from
+# scripts/train_resp_salience_ssl.py (sha256 recorded in input_inventory.csv); the rerun trainer
+# scripts/rerun_v2/rv2_train_salience.py only changes WHERE signals come from and adds fail-fast checks.
+frozen_utc: "2026-11-20T23:25:00Z"
+source: scripts/train_resp_salience_ssl.py @ 0489462cce656428d5d4740211d5977ff07b00bf
+
+input:
+  channel: flow                          # fold-specific learned flow (extractor k for outer models, extractor (k,j) for inner)
+  fs_hz: 25
+  window_samples: 1440                   # 57.6 s; signals are exactly 1440 samples (asserted, never padded/cropped)
+  preprocessing: prep() = scipy detrend -> Butterworth order-3 filtfilt 0.1-1.7 Hz -> z-score (per signal)
+  non_finite_samples: STOP               # legacy prep() silently dropped them; the rerun asserts finiteness first
+
+network:
+  encoder: 3 conv blocks (1->32 k65, 32->64 k33, 64->128 k17; BN, ReLU, MaxPool2) + conv 128 k9 + BN + ReLU
+  head: global average pool -> Linear(128, 169) -> sigmoid
+  rate_bins_bpm: "6.0 to 90.0 step 0.5 (169 bins)"
+
+target:
+  function: gauss(rr, s=2.0) = exp(-0.5 * ((bins - rr) / 2.0)^2)   # independent per-bin sigmoid targets
+  loss: BCELoss (mean over bins and batch)
+  normalisation: none (unnormalised Gaussian; peak value 1.0 when 6 <= rr <= 90 because rr is a multiple of 0.5)
+  above_grid_behaviour: >
+    PRESERVED AS ORIGINAL. For rr > 90 the Gaussian is evaluated on the 6-90 grid with NO truncation
+    renormalisation or rescaling: the peak lies off-grid and only the lower tail remains. Cohort has one such
+    child (ID-1358, rr 96.5, 2-12mo): target max = exp(-0.5*(6.5/2)^2) = 0.0051 at 90.0 bpm. Upper tails are
+    also cut (not renormalised) for 84 < rr <= 90. The predicted rate (distribution mean) can never exceed 90.
+    n above grid and their errors are reported separately (primary_metrics.csv / age_band_metrics.csv notes).
+
+optimisation:
+  optimizer: Adam
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 16
+  epochs: 70
+  weights_used: final_epoch               # no checkpoint selection, no validation split
+  ssl_pretraining: none                   # --no-ssl (frozen primary; historical SSL comparison is descriptive only)
+  shuffle: np.random.shuffle(index) once per epoch (as original)
+  deterministic: set_seed(seed, deterministic=True)  # cudnn.deterministic, benchmark off, use_deterministic_algorithms(warn_only)
+  seeding_scope: "per fit: set_seed(seed) immediately before building the encoder/head of each (role, fold, seed) model"
+  seeding_note: "D3 deviation from the legacy single-seed 5-fold loop (where fold k's init depended on folds 0..k-1); fold 0 is RNG-identical to the legacy loop"
+
+read_out:
+  salience_normalisation: saln = sal / (sum(sal) + 1e-8)
+  pred_rr_bpm: sum(saln * bins)
+  tachy_score: sum(saln[bins >= WHO threshold(age)])   # WHO: >=60 (<2 mo), >=50 (2-<12 mo), >=40 (12-<60 mo)
+
+roles:
+  primary:   {train: "outer-training population of fold k (train.json + val.json, 265-266)", predict: "outer test fold k", seeds: [0,1,2,3,4,5], fits: 30}
+  repeat:    {train: same as primary, predict: same, seeds: [0], fits: 5, purpose: "bitwise / 1e-7 reproducibility check vs primary seed 0"}
+  matched85: {train: "fold k train.json only (PRISM optimisation IDs; PRISM val IDs excluded)", predict: "outer test fold k", seeds: [0,1,2,3,4,5], fits: 30}
+  inner:     {train: "outer-training population of k minus inner-validation (k,j)", predict: "inner-validation (k,j)", signals: "inner extractor (k,j)", seeds: [0,1,2,3,4,5], fits: 120}
+
+ensemble:
+  rule: "mean of six per-seed pred_rr_bpm AND, separately, mean of six per-seed tachy_score; 169-bin outputs are NEVER averaged"
+  half_ensembles: {A: [0,1,2], B: [3,4,5]}     # prespecified stability check (section 5)
+
+reproducibility_check:
+  compare: primary seed 0 vs repeat seed 0, subject-aligned pred_rr_bpm and tachy_score, all 5 folds
+  tolerance: "exact equality, else max |difference| <= 1e-7; on failure log environment and do not claim exact reproducibility"

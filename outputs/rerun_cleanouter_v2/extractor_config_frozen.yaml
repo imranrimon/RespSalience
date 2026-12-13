@@ -1,0 +1,89 @@
+# EfficientPhys flow-extractor configuration, FROZEN for the clean-outer v2 rerun.
+# Every value below is the concrete value the ORIGINAL executed clean-fold build used
+# (scripts/build_efficientphys_flow_cleanfold.py -> scripts/train_learned_extractor_pedrr.py ->
+# external/air-400), read from source at commit 0489462cce656428d5d4740211d5977ff07b00bf.
+# No value is guessed.  scripts/rerun_v2/rv2_extractor.py loads this file and STOPs if the
+# runtime config drifts from it.
+frozen_utc: "2026-11-20T23:20:00Z"
+source_commit: 0489462cce656428d5d4740211d5977ff07b00bf
+
+model:
+  name: EfficientPhys                      # build_efficientphys_flow_cleanfold.py: config["MODEL"]["NAME"]="EfficientPhys"
+  in_channels: 3                           # optical-flow channels only (trainer slices data[:, :, :3])
+  frame_depth: 10                          # train_learned_extractor_pedrr.py build_config MODEL.FRAME_DEPTH
+  img_size: 96                             # DOWNSAMPLE_SIZE_BEFORE_TRAINING
+  drop_rate: 0.2                           # MODEL.DROP_RATE (config value)
+  init: random                             # no warm start (clean build passed no --init-checkpoint)
+
+training:
+  seed: 100                                # FULL_DEFAULTS seed; air_main.set_random_seeds(100) before each fold
+  deterministic: true                      # set_random_seeds -> use_deterministic_algorithms(True), cudnn.deterministic
+  cublas_workspace_config: ":4096:8"
+  epochs: 15                               # FULL_DEFAULTS epochs
+  batch_size: 4                            # FULL_DEFAULTS batch (chunks of 180 frames)
+  train_loader_shuffle: true               # build_loaders: shuffle=True, generator seeded with seed
+  optimizer: AdamW                         # external/air-400/trainers/base_trainer.py
+  lr: 0.001                                # FULL_DEFAULTS lr (OneCycleLR max_lr)
+  weight_decay: 0.0                        # base_trainer AdamW(weight_decay=0)
+  scheduler: OneCycleLR(max_lr=lr, epochs=15, steps_per_epoch=len(train_loader))
+  grad_clip_norm: 1.0                      # base_trainer grad_clip_value
+  loss: PSD-MSE                            # trainer.criterion['PEDRR'] = PSDMSE(high_pass=1.70, low_pass=0.20)
+  loss_band_hz: [0.20, 1.70]               # PEDRR_LOW_HZ / PEDRR_HIGH_HZ
+  label: synthesized cosine at reference RR, DiffNormalized   # scripts/pedrr_learned/pedrr_dataset.py
+  num_workers: 0
+  pin_memory: false                        # clean build: config["SYSTEM"]["PIN_MEMORY"]=False
+  augmentation: none                       # cache meta.json: DO_AUGMENTATION false, no flips/rotation/brightness
+
+checkpoint_policy:
+  # EXECUTED behaviour of the clean build: BL.extract_split(trainer, ...) is called on the model left
+  # resident by trainer.train(), i.e. the FINAL epoch.  BaseTrainer writes <Net>_best.pth (lowest
+  # validation PSD-MSE, strict '<' so ties keep the EARLIEST epoch) but never reloads it.
+  # (Legacy best.pth matched epochs 3/4/13/12/12 for folds 0-4 -- recorded in legacy_extractor_audit.csv.)
+  weights_used_for_extraction: final_epoch   # EfficientPhys_Epoch14.pth (0-indexed epoch 14 of 15)
+  validation_role: monitoring_only           # val loss logged; cannot change the extraction weights
+  best_pth_written_but_unused: true
+  verification: rv2_extractor.py asserts the resident weights equal EfficientPhys_Epoch14.pth before extracting
+  decision_flag: "D2 - confirm with paper team (the leaky full-split extractor behind the published model loaded best.pth)"
+
+splits:
+  outer_fold_k:
+    optimisation_ids: kfold_learned/fold{k}/train.json          # identical to the executed build, WITHOUT the cache filter
+    monitoring_ids:   kfold_learned/fold{k}/val.json
+    extraction_ids:   train.json + val.json + test.json (all 332)  # every signal fold-k models need comes from extractor k
+  inner_fold_k_j:
+    optimisation_ids: fold{k}/train.json minus inner-validation(k,j)
+    monitoring_ids:   fold{k}/val.json  minus inner-validation(k,j)
+    extraction_ids:   fold{k}/train.json + val.json (outer-training population; never an outer-test child)
+  cache_filter: REMOVED -> a missing/invalid cache entry is a STOP condition (the legacy `if subject_id in cached` is gone)
+
+preprocessing:                               # cache PEDRR/4ab759328c87a63b22ebe41e6a33c41f4eddbf1602d2961c7b6b71889aef323e (meta.json)
+  cache_hash: 4ab759328c87a63b22ebe41e6a33c41f4eddbf1602d2961c7b6b71889aef323e
+  cache_files_inventory: inventory/cache_files.csv   # per-file SHA-256 (5,313 files)
+  fps: 25                                    # every clip (pedrr_combined_manifest.json)
+  downsample_before_preprocess: [320, 180]
+  crop: YOLOv8m body ROI, dynamic detection every 10 frames, body conf 0.25 (face conf 0.5, chest shift 0.2)
+  optical_flow: coarse2fine (pyflow alpha 0.012, ratio 0.75, min width 20, outer 7, inner 1, SOR 30)
+  optical_flow_exception: ID-1322_100-4912 and ID-2186_100-5294 produced 2026-09-05 by serial_extract3.py with a sub-32px upscale guard
+  data_normalize: Standardized (per clip)
+  flow_normalize: Standardized (per clip)
+  label_normalize: DiffNormalized (per clip)
+  downsample_before_training: [96, 96]
+  chunk_length_frames: 180
+  chunks_per_clip: 8                         # 1,440 frames = 57.6 s
+  training_only_normalization_stats: none    # all normalisation is per clip; no statistic is fitted across children
+
+inference:
+  batch_size: 8                              # FULL_DEFAULTS infer_batch (8 chunks = one clip)
+  efficientphys_last_frame_repeat: true      # extract_split appends the last frame (EfficientPhys diff input)
+  waveform: PedRRPostProcessor.post_process(pred, fs=25, diff_flag=True, use_bandpass=True, eval_method=FFT)
+  waveform_steps: cumsum(pred) -> smoothness-priors detrend (lambda=100) -> Butterworth order-1 filtfilt 0.20-1.70 Hz
+  signal_length_samples: 1440
+  output_channels: flow = extracted waveform; depth, audio, gt, age/ID fields copied unchanged from data/pedrr_signals_v3
+  provenance_fields_added: [rv2_extractor_id, rv2_extractor_ckpt_sha256, rv2_extractor_state_sha256,
+                            rv2_extractor_train_ids_sha256, rv2_extractor_val_ids_sha256, rv2_scope, rv2_created_utc]
+
+outputs:
+  outer_signals: data/pedrr_signals_learned_outerfold/fold{k}/Pediatric-RR_{subject}_{video}.npz
+  inner_signals: data/pedrr_signals_learned_innerfold/outer{k}_inner{j}/Pediatric-RR_{subject}_{video}.npz
+  extractor_runs: outputs/rerun_cleanouter_v2/extractors/{outer{k} | outer{k}_inner{j}}/
+  overwrite: never (an incomplete attempt is moved to _failed_attempts/<timestamp>, never reused)

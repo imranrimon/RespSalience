@@ -1,0 +1,4 @@
+# Frozen protocol and configuration files: keep their exact bytes on every platform, so that the
+# SHA-256 checksums recorded when they were frozen can be verified from any checkout.
+outputs/rerun_cleanouter_v2/*_frozen.yaml -text
+scripts/rerun_v2/analysis_protocol_addendum_*.yaml -text

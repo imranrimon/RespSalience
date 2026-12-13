@@ -1,0 +1,30 @@
+# Clean PRISM-Breath comparator, FROZEN (handoff section 4).  Identical to the canonical regenerated
+# PRISM run outputs/paper_runs/pedrr_kfold_main332, whose launch command was (C:/Users/rimon/restore_main332_worker.py):
+#   run_prism_kfold.py --signal-dir data/pedrr_signals_learned --tag main332 --epochs 100
+#                      --pretrain-epochs 100 --freeze-encoder-epochs 2 --skip-existing
+# The ONLY change is the signal source: fold k reads data/pedrr_signals_learned_outerfold/fold{k}
+# (train, val and test signals all from extractor k) instead of one shared leaky directory.
+frozen_utc: "2026-11-20T23:27:00Z"
+source_commit: 0489462cce656428d5d4740211d5977ff07b00bf
+driver: scripts/rerun_v2/rv2_prism.py (per-fold signal dir; strict pre/post ID checks; PRISM_STRICT_SIGNALS=1)
+
+per_fold_stages:
+  pretrain: scripts/pretrain_prism_breath.py --signal-dir <fold dir> --train-manifest fold{k}/train.json --val-manifest fold{k}/val.json --epochs 100
+  pretrain_defaults: {model_variant: prism_breath, seq_len: 300, d_model: 64, batch_size: 16, lr: 0.001, mask_ratio: 0.5, block_size: 30, contrastive_weight: 0.15, seed: 42}
+  train: scripts/train_prism_breath.py --signal-dir <fold dir> --train-manifest fold{k}/train.json --val-manifest fold{k}/val.json --epochs 100 --freeze-encoder-epochs 2 --encoder-pretrained <pretrain ckpt>
+  train_defaults: {batch_size: 16, lr: 0.001, weight_decay: 0.0001, modality_dropout_prob: 0.1, selection_metric: mae, early_stop_patience: 0, seed: 42, general_augment_prob: 0.12, apnea_prob: 0.15, motion_prob: 0.2, synth_highrr_prob: 0.0, decision_loss_weight: 0.0}
+  evaluate: scripts/evaluate_prism_breath.py --signal-dir <fold dir> --manifest fold{k}/test.json --checkpoint run/prism_breath_best.pt
+  checkpoint_criterion: lowest validation RR-MAE on fold{k}/val.json (train_prism_breath default; as main332)
+  expected_model_config: {seq_len: 300, d_model: 64, num_experts: 3, num_prototypes: 6, codebook_size: 12, model_variant: prism_breath, active_modalities: [depth, flow, audio]}
+
+subjects:
+  optimisation: fold{k}/train.json (226-227)       # = the "85% of outer training" used by the matched85 RespSalience control
+  validation: fold{k}/val.json (39)                # checkpoint selection only
+  test: fold{k}/test.json (66-67)
+  inputs: depth/audio copied from pedrr_signals_v3 (non-learned); flow from extractor k
+
+seeds: single seed (42) per fold -> 5 fits (+5 per-fold SSL pretrains).  PRISM is SINGLE-SEED; no ensemble-matched
+  superiority may be claimed.  Six-seed PRISM is OPTIONAL (six_seed_prism_metrics.csv) and not run by default.
+labels: evaluate_prism_breath uses manifest (Stata) age -> corrected labels; the rerun re-derives labels from the
+  authoritative cohort table and STOPs on any disagreement.
+historical: the earlier "clean PRISM" AUROC 0.855 (pedrr_kfold_learned_clean; test-only clean signals) is HISTORICAL only.

@@ -1,0 +1,101 @@
+# Analysis protocol, FROZEN before any rerun_cleanouter_v2 prediction exists (handoff sections 1, 3-7).
+# Changing anything here after results are viewed is a STOP condition ("statistical methods change
+# after comparing results").  Departures from earlier manuscript conventions are listed at the end.
+frozen_utc: "2026-11-20T23:30:00Z"
+
+cohort:
+  n: 332
+  positives: 84
+  bands: {"<2mo": "[0,2) months, WHO >=60", "2-12mo": "[2,12) months, WHO >=50", "12-60mo": "[12,60) months, WHO >=40"}
+  label: gt_tachy = 1[gt_rr_bpm >= WHO threshold(corrected Stata age)]
+
+bootstrap:
+  replicates: 10000
+  seed: 20261120                        # numpy default_rng(20261120); one index matrix reused for all paired quantities
+  unit: subject
+  ci: percentile, two-sided 95% (2.5th / 97.5th)
+  pooled_metrics: simple subject resampling over all 332 (not stratified)
+  age_band_metrics: resampling WITHIN the band (band n fixed)
+  deltas: paired (same resampled subjects for both systems)
+  degenerate_replicates: replicates where a metric is undefined (e.g. no positives) are dropped and counted
+auroc_test: paired fast DeLong, scripts/compare_clinical_models.py::delong_test (git blob 209b9eaa5294cfb2843a8c8f6523098693c35ead); non-finite scores STOP
+decision_test: two-sided exact McNemar on paired decision correctness, compare_clinical_models.py::mcnemar_exact (scipy binomtest)
+multiplicity:
+  method: Benjamini-Hochberg within each named family (q reported beside p)
+  families:
+    F1_system_A: "clean RespSalience 6-seed ensemble vs clean PRISM: Delta AUROC (DeLong) pooled + 3 bands = 4 tests"
+    F2_matched_B: "matched85 ensemble vs clean PRISM, and matched85 vs full-data RespSalience: Delta AUROC pooled + 3 bands = 8 tests"
+    F3_rate_rule: "RespSalience vs PRISM WHO-rate-rule decisions (exact McNemar) pooled + 3 bands = 4 tests"
+    F4_operating_point: "nested score cut-off vs WHO rate rule, same model (exact McNemar) pooled + 3 bands = 4 tests"
+    F5_triage: "nested salience triage vs nested rate-interval triage: tachypneic-cleared and onward-burden (exact McNemar), pooled + 3 bands = 8 tests"
+    F6_spectral: "FFT-argmax rule vs regression (ensemble pred_rr) rule for detecting RR>=60 (exact McNemar): all RR>=60 and <2mo RR>=60 = 2 tests"
+  descriptive_only: [seed metrics, site/sex subgroup AUROCs, calibration metrics, matched298 secondary, historical comparisons]
+
+metrics:
+  auroc: tachy_score vs gt_tachy (score AUROC; distinct from rate-rule classification)
+  auprc: average precision (sklearn average_precision_score)
+  rr_mae: mean |pred_rr_bpm - gt_rr_bpm|
+  who_rate_rule: positive if pred_rr_bpm >= WHO threshold; report sens, spec, TP, FP, TN, FN
+  seed_summary: six single-seed values, mean +- SD (ddof=1), min-max
+  above_grid: children with gt_rr_bpm > 90 (n=1) reported separately with their absolute errors
+
+calibration:
+  ece: 10 equal-width bins [0,0.1), ..., [0.8,0.9), [0.9,1.0]; weight n_bin/N; empty bins contribute 0
+  brier: mean (tachy_score - gt_tachy)^2 on raw scores
+  intercept_slope: unpenalised logistic MLE (IRLS) of gt_tachy on logit(clip(score, 1e-6, 1-1e-6)); slope = coefficient,
+                   intercept = constant of the same 2-parameter model; bootstrap CIs (10000, seed above)
+  outputs: calibration_bins.csv (bin edges, n, mean score, observed rate) + code version
+
+operating_point:                         # section 5; fitted on INNER-OOF ensemble scores only
+  per_outer_fold_and_band: true
+  rule: "largest cut-off c (positive if score >= c) whose calibration sensitivity >= 0.70"
+  candidates: unique calibration scores in the band
+  min_calibration_positives: 5
+  fallback: "band with <5 calibration positives uses the pooled cut-off from the same outer-training inner-OOF set; marked fallback=1"
+  ties: larger cut-off, then sorted numerical order
+  who_threshold: fixed clinical metadata (never fitted)
+  half_ensembles: seeds 0-2 and 3-5 fitted and evaluated separately (stability check; no favourable half chosen)
+
+triage:                                  # clear / refer / alert on the salience score, fitted on inner-OOF only
+  delta: 0.05                            # max empirical tachypnea rate among CLEARED (score < t_clear)
+  gamma: 0.30                            # max empirical false-alert rate among ALERTED (score > t_alert)
+  per_outer_fold_and_band: true
+  candidates: unique calibration scores plus 0 and 1 (as manuscript distributional_triage.py)
+  search: exhaustive over pairs t_clear <= t_alert (replaces the legacy greedy scan)
+  objective: maximise accepted = cleared + alerted subject to both budgets
+  ties: smaller empirical false-clear count, then larger referral interval (t_alert - t_clear), then lexicographic (t_clear, t_alert)
+  infeasible: REFER ALL in that band (no nontrivial feasible pair)
+  outputs: per-fold thresholds, calibration_n/positives, fallback, confusion counts, alerts, referrals,
+           onward burden = (refer + alert)/n, tachypneic children cleared
+  neonatal_policy_simulation: "mandatory referral of all <2mo infants, reported separately from the model-only counterfactual"
+
+rate_interval:                           # section 6: EMPIRICAL heuristic, NOT split-conformal
+  alpha: 0.20
+  residuals: nested inner-OOF |pred_rr - gt_rr| (six-seed inner ensemble), per outer fold x age band
+  quantile: "k = ceil((n+1)(1-alpha))-th smallest residual; k > n -> infinite half-width"
+  interval: "[pred_rr - q, pred_rr + q] applied to the separately trained outer ensemble"
+  rate_triage: "clear if upper < WHO threshold; alert if lower >= WHO threshold; else refer"
+  label: "nested OOF residual interval, empirical coverage" (no finite-sample guarantee claimed)
+  formal_conformal: CONDITIONAL, separate protocol only if authorised (formal_split_conformal_metrics.csv)
+
+spectral_peak:                           # section 7, rule of scripts/acquisition_limit_probe.py (frozen)
+  signals: NEW fold-specific outer flow (extractor k for each child's own outer test fold k)
+  population: every child with gt_rr_bpm >= 60 (n=37, incl. the 10 tachypneic <2mo infants)
+  spectrum: Welch, fs 25, nperseg min(1024, len), 50% overlap, Hann, linear detrend, after mean removal
+  analysis_band_hz: [0.15, 1.80]
+  noise_floor: median band power
+  tolerance_bpm: max(0.10 * true rate, 3)
+  detectable_peak: "a local maximum (scipy find_peaks) of in-band power within tolerance of the true rate"
+  also_report: argmax hit, rank of true-rate peak, SNR@true = power at nearest bin / noise floor, true rate outside band
+  fft_vs_regression: "FFT argmax >= WHO threshold vs ensemble pred_rr >= WHO threshold; detected/missed counts; exact McNemar"
+
+subgroups:
+  site_sex: n, positives, AUROC + bootstrap CI on the full 332 (descriptive; NOT site-held-out generalisation)
+  leave_one_site_out: OPTIONAL, not promised
+
+departures_from_earlier_manuscript_conventions:
+  - "bootstrap: 10000 replicates / seed 20261120 (manuscript used 2000-4000 replicates, seed 0)"
+  - "triage threshold search: exhaustive with frozen tie-breaks (manuscript: greedy widening scan)"
+  - "operating point and triage calibration: strict nested inner-OOF (manuscript: leave-one-fold-out on outer predictions)"
+  - "interval: nested OOF residual heuristic, no coverage guarantee claimed (manuscript described a bandwise guarantee)"
+  - "ensemble: six seeds (manuscript headline: three-seed ensemble)"
