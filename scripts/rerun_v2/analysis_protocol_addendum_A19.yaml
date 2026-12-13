@@ -1,0 +1,61 @@
+# Addendum A19 to analysis_protocol_frozen.yaml (deviation D33) -- SECONDARY, POST HOC: is the threshold mass's
+# advantage over the distribution's mean (A1's registered read-out test, R2 0.961 vs R1 0.914) a matter of putting the
+# three age bands on one scale? A18's review audit found that most of that advantage came from pairs of children in
+# different age bands. A19 compares the mass with the rate margin rescaled per band, on registered outputs only, with
+# all scales fitted on training children (inner out-of-fold predictions). It changes no registered test, estimate or
+# conclusion. Requested by the paper team on 2026-12-13 (approval of the proposed band-standardised comparator).
+# Code: scripts/rerun_v2/rv2_addendum_a19.py.
+addendum_id: A19
+deviation_id: D33
+frozen_utc: "2026-12-13T23:33:35Z"
+post_hoc: true
+parent_protocols:
+  A1: "analysis_protocol_addendum_A1.yaml (read-out rungs on the registered six-seed primary ensemble: R1 = rate margin of the distribution's global mean, registered pooled AUROC 0.9136424731182796; R2 = threshold mass, 0.9608294930875576)"
+  nested: "rv2_analyze.nested_for (inner out-of-fold six-seed ensemble per outer fold; band-wise rate-interval half-width q(k, b) = rv2_stats.conformal_quantile of the absolute inner-OOF rate error, alpha 0.20; registered as selected_thresholds.csv interval_q_bpm)"
+
+inputs:
+  outer: "predictions/primary_ensemble/primary_ensemble.csv (registered six-seed ensemble, one row per child, n = 332, 84 tachypneic)"
+  inner: "predictions/inner_oof/inner_oof_ensemble_full_6seed.csv (for outer fold k, one inner out-of-fold row per outer-training child)"
+  registered_checks: "predictions/primary_ensemble/nested_decisions_full_6seed.csv (interval_lo, interval_hi, triage_rate) and selected_thresholds.csv (ensemble full_6seed, interval_q_bpm)"
+
+scores:
+  R2: "threshold mass, the registered tachy_score"
+  R1: "rate margin m = pred_rr_bpm - threshold_bpm"
+  Z: "band-standardised margin m / q(k, b), with q(k, b) the registered rate-interval half-width of the child's outer fold k and age band b. The registered rate-interval triage is this score cut at -1 (clear below) and +1 (alert at or above). Primary comparator"
+  L: "band-wise Platt scaling: per outer fold k and band b, logistic regression (sklearn LogisticRegression, L2 penalty, C = 1.0, lbfgs, max_iter 1000) of gt_tachy on the inner-OOF margin standardised by its inner-OOF mean and SD (ddof 0) in (k, b); the outer-test child's score is the fitted linear predictor at its margin standardised the same way. If any slope is not positive or not estimable, L is not evaluable and H19c is reported as not tested"
+  Q: "relative margin m / threshold_bpm (no fitted parameter)"
+  property: "Z, L and Q are increasing in m within every (outer fold, band) cell, so they change only how children of different cells are ordered; WHO-rule decisions (m >= 0) are unchanged under Z and Q"
+
+gates:
+  G1: "AUROC(R2) and AUROC(R1) on primary_ensemble.csv equal the registered values to 1e-12; the file holds the 332 registered children once, with the registered reference rate, threshold, label, band and outer fold"
+  G2: "inner file: for each outer fold k, its children are exactly that fold's outer-training children (rv2_common.load_outer_folds), each once, none from fold k's test set; reference rate, threshold, label and band agree with the registered cohort table"
+  G3: "q(k, b) recomputed from the inner file equals selected_thresholds.csv interval_q_bpm to 1e-9 for all 15 cells and reproduces nested_decisions interval_lo/hi (pred_rr_bpm -/+ q) for all 332 children to 1e-9; nested_decisions pred_rr_bpm and tachy_score equal primary_ensemble.csv to 1e-12"
+  G4: "Z cut at -1 and +1 reproduces the registered triage_rate code of every child (mismatches allowed only within 1e-9 of a cut, counted)"
+  G5: "inside every (outer fold, band) cell with both classes, the AUROC of Z, Q and (if evaluable) L equals that of R1 to 1e-12"
+  on_failure: "STOP; no estimate is written"
+
+hypotheses:
+  test: "two-sided paired DeLong (compare_clinical_models.delong_test), Benjamini-Hochberg over the four (over the defined p-values), alpha 0.05"
+  H19a: "R2 vs Z (primary)"
+  H19b: "Z vs R1"
+  H19c: "R2 vs L"
+  H19d: "R2 vs Q"
+
+estimates:
+  - "pooled AUROC of each score and each hypothesis contrast, with percentile 95% intervals from 10,000 child-level resamples (numpy default_rng([20261125, 19, 1]); single-class resamples skipped and counted); the scales and coefficients are held fixed, as the registered thresholds are"
+  - "share of the registered R2 - R1 difference recovered by each rescaled margin X in {Z, L, Q}: (AUROC(X) - AUROC(R1)) / (AUROC(R2) - AUROC(R1)), percentile interval over the same resamples (resamples with a non-positive denominator skipped and counted)"
+  - "pair split: the AUROC of each score over tachypneic/non-tachypneic pairs from the same band and from different bands; R2 minus each score on both pair types with percentile intervals over the same resamples"
+  - "specificity at 90% sensitivity (Table S10 definition) of each score; AUROC by age band of each score (equal for R1, Z, L and Q only within fold-by-band cells, because the scales are fold-specific)"
+  - "per outer fold and band: calibration n and positives, q(k, b), inner-OOF rate RMSE, margin mean and SD, Platt intercept and slope"
+  - "per child: the five scores (a19_scores.csv)"
+
+reading_rule: "(1) A19 is post hoc and is labelled so wherever it is reported; it changes no registered test, estimate or conclusion, and the threshold mass remains the registered score. (2) If H19a holds with the mass higher (q < 0.05), the paper may state that the mass outperformed the margin expressed in units of each band's registered interval half-width, so its advantage is not only a matter of putting the age bands on one scale. (3) If H19a does not hold and Z recovers at least half of the registered R2 - R1 difference (point estimate of the share >= 0.5), the paper states that most of the mass's advantage over the mean is reproduced by expressing the margin in units of each band's interval half-width, i.e. the read-out's gain is mainly a matter of putting the age bands on one scale. (4) If H19a does not hold and the share is below 0.5, the result is inconclusive and only estimates are reported. (5) If any comparator is significantly higher than the mass (q < 0.05), the paper states it. (6) H19b establishes whether band standardisation improves on the plain margin; H19c and H19d qualify the reading but do not replace H19a. (7) Scales and coefficients are fitted on training children only (inner out-of-fold predictions) and applied to the outer model's predictions, as the registered thresholds are; nothing here is external validation"
+
+known_before_freeze:
+  - "registered outputs: A1's read-out test (R2 0.961 vs R1 0.914, delta 0.047, 95% CI 0.023 to 0.077, p 4.7e-4); per-band AUROCs of R1 and R2 and the three registered band-wise read-out tests (q >= 0.062); the band-wise interval half-widths (selected_thresholds.csv interval_q_bpm) and the rate-interval and score triage results (triage_metrics.csv, A18 Part 1); outer-test rate MAE by band"
+  - "the review's read-only scratch audit (2026-12-12) on registered outputs: R2 - R1 on same-band pairs +0.016 (95% CI 0.004 to 0.030) and on different-band pairs +0.067, about 87% of the pooled difference coming from different-band pairs"
+  - "not computed before the freeze: any AUROC, pair split or Sp@Se90 of Z, L or Q on registered data, any Platt fit on registered data, and the inner-OOF rate RMSE by band"
+
+validation_before_freeze: "(i) --part check into a scratch directory. On registered data only the gates ran: G1 (R2 0.960829493088 and R1 0.913642473118 reproduced to 1e-12), G2 (inner file: 1,328 rows, each outer fold's training children once, none from its test fold), G3 (the 15 registered half-widths and all 332 intervals reproduced, max |difference| 1.4e-14) and G4 (Z cut at -1/+1 reproduced every registered triage_rate code, no boundary ties). No Platt fit and no AUROC, pair split or Sp@Se90 of Z, L or Q was computed on registered data. (ii) The estimation path ran on two synthetic stand-ins (n = 1,000; band noise SD 15/6/2 breaths/min; 2,000 resamples). Stand-in A, where the mass is exactly a band-scaled margin, gave R2 0.929, R1 0.904, Z 0.929, share 0.99 and reading (3). Stand-in B, where only the mass knows each child's spread, gave R2 0.907, Z 0.882, H19a significant and reading (2). G5 held in all 15 cells of both. (iii) One change before the freeze, from (ii): the first-drafted stand-in A (band noise SD 12/6/3, rate spread 9) had an R2 - R1 gap of only 0.007, too small to test the share, so the stand-ins' band contrast was widened (15/6/2, spread 6); the analysis code was not changed. (iv) Guards: --part check refuses the registered output directory and --part run refuses any other. Scratch outputs were deleted after the gate lines and the synthetic summaries were read"
+
+schedule: "CPU, about 1 min; one process; not added to rv2_steps.py"
