@@ -164,14 +164,18 @@ def audit_markdown(known, readme_known=None):
             if in_code or "http" in line or line.lstrip().startswith("["):
                 continue
             for m in NUM.finditer(line):
+                num = re.sub(r"[\\%a-z{}]", "", m.group(1))
                 try:
-                    v = float(re.sub(r"[\\%a-z{}]", "", m.group(1)))
+                    v = float(num)
                 except ValueError:
                     continue
                 if v > 1000 or (v == int(v) and v < 10):
                     continue
                 n += 1
-                if not any(f"{v:.{d}f}" in ref for d in (3, 2, 1)):
+                # Against the current manuscript, a number must match at its own stated precision (6.42 needs a
+                # 6.42 in the paper, not any 6.4); the earlier reference keeps the loose 3/2/1-decimal match.
+                prec = (min(3, len(num.split(".")[1])),) if (ref is readme_known and readme_known and "." in num) else (3, 2, 1)
+                if not any(f"{v:.{d}f}" in ref for d in prec):
                     stale.append((i + 1, m.group(1), line.strip()[:78]))
         flag = "OK" if not stale else f"{len(stale)} UNMATCHED"
         against = "  (vs current manuscript)" if ref is readme_known and readme_known else ""
