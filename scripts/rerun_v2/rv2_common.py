@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Dict, Iterable, List, Sequence
 
@@ -44,7 +45,7 @@ V3_DIR = ROOT / "data" / "pedrr_signals_v3"      # source of the (non-learned) d
 OUTER_SIG_ROOT = ROOT / "data" / "pedrr_signals_learned_outerfold"   # fold{k}/
 INNER_SIG_ROOT = ROOT / "data" / "pedrr_signals_learned_innerfold"   # outer{k}_inner{j}/
 EXTRACTOR_ROOT = OUT / "extractors"
-PY = Path(r"C:\Users\rimon\anaconda3\envs\resp_env\python.exe")
+PY = Path(os.environ.get("RV2_PYTHON") or sys.executable)   # interpreter for child jobs (was a machine-specific path)
 
 N_FOLDS = 5
 N_INNER = 4
