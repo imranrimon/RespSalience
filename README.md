@@ -86,9 +86,11 @@ PhysFormer (exact McNemar, q = 0.023 each). VIRENet is the model class of the re
   Scoring by the threshold mass instead of the distribution's mean raised the AUROC from 0.914 to
   0.961 (+0.047, 95% CI 0.023 to 0.077; q = 0.0019), in each of the six seeds. Most of this gain came
   from ranking children of different age bands on one scale: within a band it was +0.016 (95% CI
-  0.004 to 0.030; post hoc). A regressor with the same encoder and input reached 0.943 and the lowest
-  rate error of any model (MAE 3.70 breaths/min); the mass led it by 0.018, not significantly
-  (p = 0.081).
+  0.005 to 0.030; post hoc). Rescaling the margin by each band's interval half-width did not reproduce
+  the mass (0.924, q < 0.001; post hoc, addendum A19), whereas a recalibration fitted per band on
+  training children reached 0.946, 0.015 below the mass and not significantly so. A regressor with the
+  same encoder and input reached 0.943 and the lowest rate error of any model (MAE 3.70 breaths/min);
+  the mass led it by 0.018, not significantly (p = 0.081).
 - **The advantage held under the registered robustness checks.** Each single RespSalience seed beat
   PRISM-Breath (range 0.914 to 0.954). Against six PRISM-Breath seeds (0.887), RespSalience led by
   0.074 (95% CI 0.039 to 0.114). With each recording site held out and both models retrained,
@@ -191,7 +193,7 @@ enough free host memory and stops at the first failure. Nothing is overwritten.
 
 **Addenda.** Each addendum was written, tested on synthetic stand-ins, frozen and committed before it
 read any real result it reports. A1 to A9 were frozen before any outer-test result existed; A8R and A10
-to A19 are post hoc. A19 is not yet reported in the manuscript.
+to A19 are post hoc.
 
 | ID | Question | Frozen | Analysis script |
 |---|---|---|---|
