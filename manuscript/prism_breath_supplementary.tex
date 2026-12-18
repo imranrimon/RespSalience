@@ -165,6 +165,11 @@ Component / Hyperparameter & Value\\\midrule
 \end{table}
 
 \section{Implementation and Reproducibility}\label{app:impl}
+% CORRECTION (2026-12-18): this earlier draft describes PRISM-Breath's inputs wrongly. The channel called
+% depth is the band-passed (0.20-1.30 Hz) mean grey level of a fixed image region
+% (src/core/respiratory_signal_extractor.py, variant gated_consensus); no depth model was used, and the
+% audio channel is a constant zero, not a spectrogram. No reported number depended on these descriptions.
+% See the current manuscript's supplement, Section S2-D.
 \textbf{Environment.} PyTorch 2.8 (CUDA 12.9), Python 3.13, single NVIDIA Quadro RTX~8000. Depth from
 Depth-Anything-V2; optical flow from a body-ROI EfficientPhys$+$Coarse-to-Fine extractor vendored from the
 AIR-400 codebase.

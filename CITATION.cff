@@ -23,7 +23,7 @@ abstract: >-
   distribution over respiratory rates and scores tachypnea as the mass of
   that distribution at or above the World Health Organization age
   threshold, rather than thresholding a point estimate of the rate. The
-  repository also contains PRISM-Breath, the multimodal regression baseline
+  repository also contains PRISM-Breath, the flow-and-intensity regression baseline
   it is compared against, and the analysis code behind the manuscript's
   results, including the leakage-free rerun pipeline and its dated addenda.
 keywords:

@@ -261,6 +261,11 @@ its sharpest test---a case where the decision rule, not the sensor or the repres
 fails.
 
 \subsection{Signal extraction}
+% CORRECTION (2026-12-18): this earlier draft describes PRISM-Breath's inputs wrongly. The channel called
+% depth is the band-passed (0.20-1.30 Hz) mean grey level of a fixed image region
+% (src/core/respiratory_signal_extractor.py, variant gated_consensus); no depth model was used, and the
+% audio channel is a constant zero, not a spectrogram. No reported number depended on these descriptions.
+% See the current manuscript's supplement, Section S2-D.
 Per video we extract (i) a monocular-depth respiration proxy from Depth-Anything-V2~\cite{yang_depthanythingv2},
 (ii) a learned optical-flow waveform from a body-ROI EfficientPhys+Coarse-to-Fine
 extractor~\cite{liu_efficientphys}, and (iii) an audio spectrogram. Signals are resampled to a canonical

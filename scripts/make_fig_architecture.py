@@ -123,11 +123,12 @@ def lane_b_top(ax, depth, flow, audio):
          color=SLATE, ha="left", weight="bold")
 
     # inputs and the three branch encoders
-    for y, name, sig, al in ((30.0, "depth", depth, 1.0), (25.0, "flow", flow, 1.0), (20.0, "audio", audio, FADE)):
+    # the "depth" key of the signal files holds the band-passed mean grey level, not a depth estimate
+    for y, name, sig, al in ((30.0, "intensity", depth, 1.0), (25.0, "flow", flow, 1.0), (20.0, "audio", audio, FADE)):
         on = al == 1.0
         rbox(ax, 1.6, y - 2.0, 9.8, 4.0, "white", SLATE_EDGE if on else FAINT, lw=0.5, r=0.5, z=2)
         text(ax, 2.2, y, name, size=FS_TINY, color=SLATE if on else FAINT, ha="left", weight="bold")
-        glyph(ax, 5.6, 10.8, y, 1.25, sig, F.FRONT if name == "flow" else SLATE, lw=0.5, alpha=al)
+        glyph(ax, 7.0, 10.8, y, 1.25, sig, F.FRONT if name == "flow" else SLATE, lw=0.5, alpha=al)
         arrow(ax, [(11.45, y), (12.95, y)], color=SLATE if on else FAINT, lw=0.6, ms=4)
         rbox(ax, 13.1, y - 1.6, 13.4, 3.2, SLATE_FILL if on else "white", SLATE_EDGE if on else FAINT, lw=0.6,
              r=0.5, z=2)
@@ -264,7 +265,7 @@ def lane_b_training(ax):
              "supervised: at most 100 epochs, Adam",
              "synthetic motion artifacts, probability 0.20",
              "checkpoint chosen on validation",
-             "inputs: depth proxy (Depth Anything V2) and",
+             "inputs: band-passed mean grey level and",
              "the same fold-specific learned flow as RespSalience")
     for i, sline in enumerate(lines):
         text(ax, 58.0, 12.75 - 1.55 * i, sline, size=FS_TINY if i == 0 else FT,

@@ -41,7 +41,7 @@ recorded in Bangladesh, with expert-panel reference rates; 84 children (25.3%) a
 child is tested exactly once in five subject-disjoint folds.
 
 **Full cohort.** RespSalience is the six-seed ensemble; PRISM-Breath is the pre-specified single-seed
-multimodal regression comparator.
+flow-and-intensity regression comparator.
 
 | AUROC (tachypneic/total) | PRISM-Breath | RespSalience | Difference [95% CI] |
 |---|---|---|---|
@@ -125,12 +125,17 @@ PhysFormer (exact McNemar, q = 0.023 each). VIRENet is the model class of the re
   test fold.
 - **The analysis plan was frozen before any outer-test result existed.** Its primary test is the
   pooled AUROC difference between RespSalience and PRISM-Breath. Later analyses were frozen as dated
-  addenda before they were run; those frozen after related results were known (A8R and A10 to A18) are
+  addenda before they were run; those frozen after related results were known (A8R and A10 to A19) are
   marked post hoc. The plan was registered internally, not in a public registry.
-- **The comparators.** PRISM-Breath is a multimodal regression model that we developed as a baseline
+- **The comparators.** PRISM-Breath is a regression model that we developed as a baseline
   representative of current fusion designs. It reads the central 12 s of the learned flow and a
-  hand-crafted intensity signal: the mean grey level of a fixed chest region, band-passed to 0.20 to
-  1.30 Hz. Its code calls this channel *depth*, but no depth model is involved. The published methods
+  hand-crafted intensity signal: the mean grey level of a fixed central region covering the chest and
+  abdomen, band-passed to 0.20 to 1.30 Hz. Its code calls this channel *depth*, but no depth model is
+  involved, and its audio input is a constant zero. The earlier manuscript in `manuscript/` describes
+  these two channels as Depth Anything V2 depth and an audio spectrogram; both descriptions are wrong,
+  and no reported number depended on them (supplement, Section S2-D).
+  `scripts/verify_prism_intensity_channel.py` runs the supplement's checks on the stored signals and,
+  with `--reextract`, re-runs the extractor on the original videos. The published methods
   (DeepPhys, TS-CAN, EfficientPhys, VIRENet and PhysFormer) were trained with the AIR-400 code or the
   rPPG-Toolbox and were not retrained for the rerun.
 - **An earlier version of this work** used one flow extractor trained on the whole cohort. None of its
