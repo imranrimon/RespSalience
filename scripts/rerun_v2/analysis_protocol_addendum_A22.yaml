@@ -1,0 +1,56 @@
+# Addendum A22 to analysis_protocol_frozen.yaml (deviation D36) -- SECONDARY, POST HOC: RespSalience given PRISM-Breath's
+# inputs. The registered RespSalience reads the fold-specific learned flow only; PRISM-Breath reads the learned flow and
+# the band-passed mean-intensity signal (stored as 'depth' in every signal file; the audio channel is all zeros and is
+# not used). A22 retrains RespSalience on flow plus intensity, and on intensity alone, everything else as the primary
+# role. With addendum A20 (PRISM-Breath on the 57.6-s signal, the outer-training children and six seeds), H22c compares
+# the two systems with inputs, window, training children and seeds all matched. Requested by the paper team on
+# 2026-12-26 ("RespSalience on flow plus intensity, to match PRISM-Breath's inputs ... do these"). A22 changes no
+# registered test, estimate or conclusion. Code: scripts/rerun_v2/rv2_addendum_a22.py.
+addendum_id: A22
+deviation_id: D36
+frozen_utc: "2026-12-26T04:34:24Z"
+post_hoc: true
+parent_protocols:
+  primary: "respsalience_config_frozen.yaml and rv2_train_salience.py, role primary (outer-training children of each fold, 265-266; fold-specific learned flow; RS.prep; encoder; Gaussian target SD 2 on the 6-90 grid; BCE; Adam lr 1e-3, weight decay 1e-4; batch 16; 70 epochs; per-fit seeding RS.set_seed(seed, deterministic=True); final-epoch weights; seeds 0-5; ensemble = mean of per-seed rates and, separately, of per-seed masses)"
+  A1: "analysis_protocol_addendum_A1.yaml (R1 mean margin and R2 threshold mass of the registered primary ensemble; six-seed PRISM-Breath P6)"
+  A20: "analysis_protocol_addendum_A20.yaml (PF6 = six-seed PRISM-Breath trained on the 57.6-s signal and the outer-training children, addendum_A20/prism_full6_ensemble.csv)"
+
+roles:
+  a22_flowint: "two input channels in this order: RS.prep(flow) (1,440 samples) and RS.prep(intensity) (the stored 1,400 samples, detrended, band-passed 0.1-1.7 Hz and z-scored, then zero-padded at the end to 1,440 by RS.prep itself); the encoder's first convolution takes 2 input channels instead of 1, every other module, its creation order and the training recipe unchanged; read by the threshold mass and the mean margin"
+  a22_int: "the intensity channel alone, RS.prep(intensity), registered one-channel encoder; descriptive"
+  fits: "2 roles x 5 outer folds x seeds 0-5 = 60"
+
+gates:
+  G1: "the A22 training path (make_encoder(1), (n, 1, 1440) inputs) reproduces the registered primary fit for outer fold 0, seed 0, to max |difference| <= 1e-6 in rate and mass"
+  G2: "for every outer fold, the training and test children equal those of all six registered primary fits (model_train_ids_sha256 and order)"
+  G3: "the intensity signal is a fixed per-child input: 1,400 finite samples, identical (bitwise) in every fold directory that holds the child, present for all 332 children"
+  G4: "registered AUROCs reproduce to 1e-12: R2 0.9608294930875576, R1 0.9136424731182796, P6 0.8872407834101381"
+  determinism: "after the analysis, outer fold 0 seed 0 of both roles is refitted and compared with the saved fit (<= 1e-6); reported, not a stopping rule"
+  on_failure: "STOP; no estimate is written"
+
+hypotheses:
+  test: "two-sided paired DeLong (compare_clinical_models.delong_test) on six-seed ensemble scores, n = 332"
+  family_A22: "Benjamini-Hochberg over H22a and H22b (defined p-values), alpha 0.05"
+  H22a: "flow+intensity threshold mass vs registered flow-only threshold mass R2"
+  H22b: "flow+intensity threshold mass vs flow+intensity mean margin, same weights"
+  H22c: "single pre-specified test, alpha 0.05, run only after addendum A20's analysis has been written (prism_full6_ensemble.csv and analysis_checks.json exist): flow+intensity threshold mass vs PF6 (PRISM-Breath's tachypnea head, 57.6-s, outer-training children, six seeds). Not tested if A20 does not complete"
+
+estimates:
+  - "AUROC of every score with percentile 95% intervals from 2,000 child-level resamples (numpy default_rng([20261125, 22, k]); single-class resamples skipped and counted); hypothesis contrasts with intervals"
+  - "per score: AUROC by age band and specificity at 90% sensitivity; per rate: MAE, WHO-rule sensitivity and specificity, bias and MAE in children with reference rate >= 60"
+  - "intensity alone: AUROC of its mass and mean margin, MAE, and its mass minus R2 with an interval (descriptive)"
+  - "per seed: AUROC and MAE of both roles"
+
+reading_rule: "(1) A22 is post hoc and is labelled so wherever it is reported; the registered flow-only RespSalience remains the method. (2) If H22a holds (q < 0.05) the paper states whether adding the intensity signal raised or lowered RespSalience's AUROC; otherwise it states that adding the intensity signal did not change it significantly and reports the interval (not evidence of equivalence). (3) H22b supports the read-out claim at PRISM-Breath's inputs only if q < 0.05. (4) If H22c holds (p < 0.05, RespSalience higher), the paper may state that RespSalience outperformed PRISM-Breath with inputs, window, training children and seeds all matched; if not, it states that at fully matched inputs and training the advantage is not statistically established and reports the interval. If H22c favours PRISM-Breath (p < 0.05), the paper states it. (5) The intensity-only role is descriptive. (6) Results are interpreted only if G1-G4 passed; a failed determinism repeat is reported. (7) Nothing here is external validation"
+
+known_before_freeze:
+  - "registered outputs: R2 0.961, R1 0.914 (MAE 3.99); P6 0.887, P1 0.865; A18 12-s RespSalience 0.914"
+  - "A21 (frozen c33e21c) had finished and its Parts 1 and 2 had been read before this freeze: no comparator beat R2 (LDS 0.944, Gaussian-head exceedance 0.964, q >= 0.26 against R2), and the mass beat the mean margin at target SD 1 and 4 and on the 6-120 grid (q <= 0.003). No A21 role reads the intensity signal"
+  - "earlier, superseded whole-cohort pipeline (not used in the paper): a flow-only PRISM-Breath variant performed similarly to flow-and-intensity, suggesting the intensity channel added little in-distribution"
+  - "the intensity signal's definition and its exact re-extraction from the original videos (scripts/verify_prism_intensity_channel.py, manuscript Section S2-D); its stored values were not used by any RespSalience model before A22 (no RespSalience trainer reads the 'depth' key)"
+  - "A20 (PF6) had not finished; no A20 estimate existed"
+  - "not computed before the freeze: any RespSalience fit that reads the intensity signal"
+
+validation_before_freeze: "check mode, resp_env, scratch output directory, 2026-12-26. Gates on registered data: G1 max |difference| rate 7.11e-15, mass 2.84e-08; G2 children equal in all 5 folds x 6 seeds; G3 1,660 intensity files, 332 children, bitwise identical across fold directories, 1,400 finite samples each; G4 R2 0.960829, R1 0.913642, P6 0.887241. Smoke fits (outer0, seed0, 2 epochs, both roles): 67 rows, finite. The analysis was then run on stand-ins (every A22 fit replaced by the registered primary fit of the same fold and seed) and reproduced registered values: H22a delta 0 (p undefined), H22b 0.9608 vs 0.9136, delta 0.0472, p 4.67e-4; intensity-only mass 0.9608. Two faults found by the check and fixed before the freeze: (1) the host-RAM start guard (2.5 GB) stopped the check twice at 2.4 GB free and was lowered to 2.0 GB; (2) the intensity-only bootstrap omitted R2 from its score set and raised KeyError; it now includes R2 and keeps the H22 bootstrap interval for R2. No A22 fit that reads the intensity signal was trained to completion and no A22 estimate on real fits was computed before the freeze"
+
+schedule: "Interpreter: resp_env (the registered one). GPU, one process, serial, after A21 finishes: gates about 1 min, 60 fits at about 5 s each, analysis about 1 min; H22c after A20's analysis. Host-RAM guard 2.0 GB, measured after the process has loaded its libraries. Not added to rv2_steps.py"
