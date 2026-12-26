@@ -1,0 +1,96 @@
+# Addendum A21 to analysis_protocol_frozen.yaml (deviation D35) -- SECONDARY, POST HOC: ablations and comparators that a
+# review of the JBHI manuscript is likely to request. (1) Does the threshold mass beat a regressor trained with the
+# imbalance correction the manuscript cites (label-distribution smoothing), and does reading a decision as probability
+# mass above the threshold also help a second, parametric distribution (a heteroscedastic Gaussian head)? (2) How
+# sensitive is RespSalience to its target width and rate grid? (3) How do the mass, the mean and the regressor change
+# with recording length? (4) Does a recalibration fitted on training children alone remove the score's
+# under-dispersion? Requested by the paper team on 2026-12-26 ("Is there any ablation study or experiments we need for
+# this paper? If so, fire them ASAP"). A21 changes no registered test, estimate or conclusion.
+# Code: scripts/rerun_v2/rv2_addendum_a21.py.
+addendum_id: A21
+deviation_id: D35
+frozen_utc: "2026-12-26T04:04:30Z"
+post_hoc: true
+parent_protocols:
+  primary: "respsalience_config_frozen.yaml and rv2_train_salience.py, role primary (outer-training children of each fold, 265-266; fold-specific learned flow; RS.prep; encoder; Adam lr 1e-3, weight decay 1e-4; batch 16; 70 epochs; per-fit seeding RS.set_seed(seed, deterministic=True); final-epoch weights; seeds 0-5; ensemble = mean of per-seed rates and, separately, of per-seed scores)"
+  A1: "analysis_protocol_addendum_A1.yaml (R0 = rv2_train_reghead.py: same encoder and recipe, scalar head, L1 on the rate z-scored with the fit's own training mean and SD, scored by the rate margin; R1 = mean margin and R2 = threshold mass of the registered primary ensemble)"
+  A18: "analysis_protocol_addendum_A18.yaml (centre-crop rule for shorter inputs: samples (1440 - W) // 2 onward, then detrend, Butterworth(3) 0.1-1.7 Hz filtfilt and z-score on the crop; 12-s RespSalience ensemble window12_ensemble.csv)"
+  nested: "rv2_analyze.nested_for (inner out-of-fold six-seed ensemble per outer fold, predictions/inner_oof/inner_oof_ensemble_full_6seed.csv)"
+
+roles:
+  common: "every fit: the primary role's children and signals for outer fold k (rv2_train_salience.fit_plan('primary', k)), seeds 0-5, all other settings as the parent role; 12 roles x 5 folds x 6 seeds = 360 fits"
+  part1:
+    a21_lds: "R0 with each child's L1 term multiplied by its label-distribution-smoothing weight (Yang et al., ICML 2021): 1-breath/min bins (int(rate), last bin 99), square root of the bin counts of the fit's own training children, convolved (zero padding) with a Gaussian kernel window of size 5 and SD 2 bins scaled to peak 1; weight = 1 / smoothed value at the child's bin, rescaled to mean 1 over the training children. Scored by the rate margin"
+    a21_gauss: "R0's encoder with a two-output head (global average pool -> Linear(128, 2)): mean m and variance v = softplus(.) + 1e-6 of the z-scored rate, trained by Gaussian negative log-likelihood (torch GaussianNLLLoss, full = False, eps 1e-6, mean reduction). Rate = m * SD + mean; predicted SD = sqrt(v) * SD. Two scores on the same weights: mean margin (rate - threshold) and exceedance probability P(r >= threshold) = 1 - Phi((threshold - rate) / predicted SD). Ensemble: mean of per-seed rates and, separately, of per-seed exceedance probabilities"
+  part2:
+    a21_sig1: "RespSalience with Gaussian target SD 1 breath/min (registered 2)"
+    a21_sig4: "RespSalience with Gaussian target SD 4 breaths/min"
+    a21_grid120: "RespSalience with rate grid 6-120 breaths/min in 0.5 steps (229 bins; registered 6-90, 169 bins), SD 2"
+  part3:
+    a21_sal_w24: "RespSalience on the centre 600 samples (24 s)"
+    a21_sal_w36: "RespSalience on the centre 900 samples (36 s)"
+    a21_sal_w48: "RespSalience on the centre 1,200 samples (48 s)"
+    a21_reg_w12: "R0 on the centre 300 samples (12 s)"
+    a21_reg_w24: "R0 on the centre 600 samples"
+    a21_reg_w36: "R0 on the centre 900 samples"
+    a21_reg_w48: "R0 on the centre 1,200 samples"
+    reused: "12 s RespSalience = A18's registered window12 ensemble; 57.6 s = the registered primary ensemble and R0"
+  read_outs: "salience roles: threshold mass (sum of normalised salience at or above the WHO threshold) and mean margin (normalised-salience mean minus threshold), as registered, on each role's own grid"
+
+part4_recalibration:
+  inputs: "registered six-seed primary ensemble threshold mass (outer test, n = 332) and the registered inner out-of-fold six-seed ensemble mass (each outer fold's training children)"
+  methods:
+    platt: "per outer fold k: sklearn LogisticRegression (L2, C = 1.0, lbfgs, max_iter 1000) of the label on logit(mass) (rv2_stats.logit_clip) over fold k's inner out-of-fold children; applied to fold k's outer-test children"
+    isotonic: "per outer fold k: sklearn IsotonicRegression (increasing, out_of_bounds clip, y in [0, 1]) of the label on the mass over the same children; applied the same way"
+  metrics: "ECE (ten equal-width bins, rv2_stats.ece), Brier score, calibration intercept and slope (rv2_stats.calibration_intercept_slope), AUROC, net benefit at decision thresholds 0.05 to 0.20 in steps of 0.01 (the paper's pre-specified range) with treat-all and treat-none"
+
+gates:
+  G1: "code paths: on registered outer fold 0, seed 0, the A21 salience path (SD 2, grid 6-90, 57.6 s) reproduces the registered primary fit, the A21 regression path (L1, 57.6 s) reproduces the registered R0 fit, and the A21 salience path at 300 samples reproduces A18's 12-s fit, each to max |difference| <= 1e-6 in rate and score"
+  G2: "children: for every outer fold, the A21 training set equals the children of all six registered primary and all six R0 fits (model_train_ids_sha256) and the predicted children equal theirs in order"
+  G3: "targets and weights: grid_bins(90) equals RS.BINS; the A21 target function equals RS.gauss on all 332 reference rates for SD 2 and the registered grid; the 6-120 grid has 229 bins; LDS weights on fold 0 are finite, mean 1 (to 1e-5) and decrease with local label density (Spearman < 0)"
+  G4: "registered AUROCs reproduce to 1e-12: R2 0.9608294930875576, R1 0.9136424731182796, R0 0.943068356374808, and A18's 12-s mass and mean (part2_hypotheses.csv H18d)"
+  P4_gate: "the inner-OOF file holds each outer fold's training children once and none of its test children, with registered labels; the raw mass's Brier score, ECE and calibration intercept and slope equal primary_metrics.csv (RespSalience_clean_6seed_ensemble, pooled) to 1e-9"
+  determinism: "after the analysis, outer fold 0 seed 0 of every role is refitted and compared with the saved fit (max |difference| <= 1e-6); reported, not a stopping rule"
+  on_failure: "STOP (G1-G4, P4_gate); no estimate is written"
+
+hypotheses:
+  test: "two-sided paired DeLong (compare_clinical_models.delong_test) on six-seed ensemble scores, n = 332; Benjamini-Hochberg within each family over the defined p-values; alpha 0.05"
+  family_A21_P1:
+    H21a: "R2 (registered threshold mass) vs LDS regressor rate margin"
+    H21b: "LDS regressor vs registered R0, both rate margin"
+    H21c: "Gaussian head: exceedance probability vs mean margin, same weights"
+    H21d: "R2 vs Gaussian-head exceedance probability"
+  family_A21_P2:
+    H21e: "target SD 1: threshold mass vs mean margin, same weights"
+    H21f: "target SD 4: threshold mass vs mean margin, same weights"
+    H21g: "grid 6-120: threshold mass vs mean margin, same weights"
+    H21h: "target SD 1 threshold mass vs R2"
+    H21i: "target SD 4 threshold mass vs R2"
+    H21j: "grid 6-120 threshold mass vs R2"
+  part3: "descriptive only, no p-values"
+  part4: "descriptive only, no p-values"
+
+estimates:
+  - "every hypothesis contrast and every score: AUROC with percentile 95% intervals from 2,000 child-level resamples (numpy default_rng([20261125, 21, part]); single-class resamples skipped and counted)"
+  - "per score: AUROC by age band, specificity at 90% sensitivity (Table S10 definition); per rate: MAE, WHO-rule sensitivity and specificity, bias and MAE in children with reference rate >= 60"
+  - "Gaussian head: median and IQR of the ensemble predicted SD and its Spearman correlation with the absolute rate error; descriptive control G_exc_params = P(r >= threshold) from the seed-averaged mean and seed-averaged SD, which separates the effect of averaging per-seed probabilities (not rank-equivalent to averaging margins) from the per-child predicted spread; per-seed AUROCs of both Gaussian read-outs"
+  - "Part 2: rate estimates of the child above the registered grid (reference 96.5) under the registered and 6-120 grids"
+  - "Part 3: at 12, 24, 36, 48 and 57.6 s, AUROC of the mass, the mean margin and R0, MAE of RespSalience and R0, and the contrasts mass - mean, mass - R0, mass(d) - mass(57.6) and R0(d) - R0(57.6) with percentile intervals"
+  - "Part 4: metrics of raw, Platt and isotonic scores with intervals, differences from raw with paired intervals, the decision curve with paired intervals, per-fold coefficients and reliability bins"
+  - "per seed: AUROC and MAE of every new role"
+
+reading_rule: "(1) A21 is post hoc and is labelled so wherever it is reported; the registered RespSalience (SD 2, grid 6-90, 57.6 s, raw threshold mass) remains the method, and no registered result changes. (2) If H21a holds (q < 0.05, mass higher), the paper may state that the threshold mass outperformed a regressor trained with label-distribution smoothing; otherwise it states that the mass did not significantly outperform that regressor and reports the interval. (3) H21b states whether label-distribution smoothing changed the regressor's ranking; its MAE and high-rate bias are reported beside it. (4) If H21c holds with the exceedance probability higher, the paper may state that reading the decision as probability mass above the threshold also beat the mean margin for a parametric Gaussian distribution on identical weights; otherwise the read-out's gain is reported as shown for the salience distribution only. H21d is a comparison of two distributional read-outs. (5) If H21e, H21f and H21g all hold (mass higher), the paper may state that the mass beat the mean at target SDs 1 and 4 and on the extended grid; otherwise it names each setting where it did not. (6) Any significant difference in H21h-H21j is reported as sensitivity to that design choice; a non-significant one is not evidence of equivalence, and intervals are reported. (7) Part 3 is descriptive: the paper may describe how each score changes with recording length, with intervals, but makes no claim of a sufficient duration from non-significance. (8) Part 4 is descriptive: if the Platt-recalibrated calibration slope's 95% interval contains 1 and its ECE is below the raw score's, the paper may state that a recalibration fitted on training children alone removed the under-dispersion; isotonic is reported beside it; neither changes a registered decision rule, cut point or triage. (9) If any comparator is significantly higher than the registered mass (q < 0.05), the paper states it. (10) Results are interpreted only if G1-G4 and the P4 gate passed; a failed determinism repeat is reported. (11) Nothing here is external validation"
+
+known_before_freeze:
+  - "registered A1 ladder: R0 0.943 (MAE 3.70), R1 0.914, R2 0.961; R2 vs R0 +0.018 (p 0.081, q 0.27); R2 vs R1 +0.047 (p 4.7e-4)"
+  - "A18 (post hoc): 12-s RespSalience mass 0.914 and mean 0.842; 57.6 s vs 12 s +0.047; R0 vs six-seed PRISM-Breath +0.056"
+  - "A19 (post hoc): band-standardised margin 0.924; per-band Platt-scaled margin 0.946"
+  - "A5.5 nine heads on a frozen PRISM-Breath encoder (12-s, flow and intensity): Gaussian NLL head scored by P(r >= threshold) 0.891, L1 0.867, salience 0.897, no head different from L1 after correction; so the exceedance read-out of a Gaussian head was known on a different representation, not on RespSalience's encoder"
+  - "A7 (extended model selected on inner folds: decision-point supervision, harmonic input, rate-shift augmentation; p 0.061 vs the primary) and A16 (speed augmentation, inner folds only)"
+  - "registered calibration of the raw mass: ECE 0.076, Brier 0.072, calibration intercept -0.148, slope 1.64 (95% CI 1.35 to 2.15); A5.4 decision curve on raw scores; registered bias by reference rate (A13, A18 P3)"
+  - "from the pre-freeze stand-ins (registered R0 seeds, no A21 fit): averaging P(r >= threshold) at a constant SD of 5 breaths/min over the six R0 seeds gives AUROC 0.9476 against 0.9431 for the averaged margin, an effect of averaging probabilities rather than of any predicted spread"
+  - "not computed before the freeze: any fit with label-distribution-smoothing weights, any Gaussian head on RespSalience's encoder, any target SD other than 2, any grid beyond 90, any input of 24, 36 or 48 s, R0 on any input shorter than 57.6 s, or any recalibration of the threshold mass"
+
+validation_before_freeze: "(i) check --out <scratch> on 2026-12-26 with the registered interpreter (resp_env: Python 3.13.12, torch 2.8.0+cu129, numpy 2.3.5, scipy 1.17.1, scikit-learn 1.8.0), about 1 min: G1 passed (primary 57.6-s path max |difference| 7.1e-15 in rate and 2.8e-8 in score; R0 path 7.1e-15; 12-s path 7.1e-15 and 2.9e-8); G2 passed (265, 265, 266, 266, 266 children, equal to all six primary and all six R0 fits per fold); G3 passed (LDS weights on fold 0: mean 1.000000, range 0.60 to 6.34, Spearman with local label density -0.987); G4 passed (five registered AUROCs to 1e-12); a one-epoch smoke fit of every role on fold 0 seed 0 ran the whole fit path (67 rows, finite; only row counts and finiteness were read; the smoke outputs were deleted unread). (ii) The analysis ran on STAND-INS (registered primary seeds in place of every salience role, registered R0 seeds in place of every regression role, the Gaussian role given R0's rates and a constant SD of 5): H21a reproduced A1's R2 vs R0 (delta 0.0178, p 0.081), H21e-H21g reproduced A1's R2 vs R1 (0.0472, p 4.67e-4), the 12-s mass minus mean reproduced A18 (0.0718), and identical-score contrasts gave undefined p, which Benjamini-Hochberg skips. (iii) Part 4: on registered data only the P4 gate ran (the inner-OOF file's 1,328 rows; raw Brier, ECE, calibration intercept and slope reproduced to 1e-9); the estimation path ran on a synthetic positive control (true calibration slope 1.6: raw estimate 1.42, Platt 0.86, isotonic 0.32, the last because a step function's logistic slope is not informative, so the reading rule uses Platt). (iv) Changes before the freeze, all from these checks: (a) the first check ran with the base Anaconda interpreter (numpy 2.1.3, scipy 1.15.3) and G1 failed (primary path max |difference| 3.56 breaths/min; A18's own frozen code-path check failed identically with that interpreter), so A21 runs with the registered resp_env interpreter; no code changed for this; (b) that first check's stand-in analysis also ran the Part 4 estimation path on the registered score and inner predictions; its outputs (p4_*.csv and a21_scores.csv) were deleted unread, only the gate lines having been read, and the check now runs only the P4 gate on registered data; (c) the stand-ins showed that averaging per-seed Gaussian probabilities is not rank-equivalent to averaging margins even at a constant SD, so the descriptive control G_exc_params was added; H21c is unchanged. All scratch outputs were deleted after the lines above were read"
+
+schedule: "Interpreter: resp_env (the registered one; see validation (iv)(a)). GPU, one process, serial: gates about 1 min, then 360 fits at about 4-8 s each (about 30-45 min); analysis about 5 min on the CPU, then a 12-fit determinism repeat. Host-RAM guard 2.5 GB at start, waits while below 1.0 GB. Not added to rv2_steps.py"
