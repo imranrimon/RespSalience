@@ -8,8 +8,8 @@ type: software
 authors:
   - family-names: Hossain
     given-names: Muhammad Imran
-    email: muhammadimran.hossain@mail.wvu.edu
-    affiliation: West Virginia University
+    email: imran.hossain@tcu.edu
+    affiliation: Texas Christian University
 identifiers:
   - type: doi
     value: 10.5281/zenodo.22657054
