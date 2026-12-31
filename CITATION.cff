@@ -12,6 +12,12 @@ authors:
     affiliation: Texas Christian University
 identifiers:
   - type: doi
+    value: 10.5281/zenodo.25781758
+    description: >-
+      Trained weights, per-fold predictions, frozen protocol, addenda,
+      deviation log and file manifest of the analyses reported in the
+      manuscript
+  - type: doi
     value: 10.5281/zenodo.22657054
     description: >-
       Outputs of the earlier pipeline (superseded; not used by the

@@ -227,8 +227,11 @@ The supplement (Section S8) gives each addendum's result and lists every deviati
 
 ## Trained weights and outputs
 
-The rerun's weights, per-fold predictions, results manifests and deviation log are not yet released
-here.
+The rerun's weights, per-fold predictions, frozen protocol, addenda, deviation log and file manifest
+are archived on Zenodo at [10.5281/zenodo.25781758](https://doi.org/10.5281/zenodo.25781758). The
+archive includes each child's Pediatric-RR-332 labels (age, sex, site and reference rate) beside the
+predictions, as that dataset's CC BY 4.0 license permits, and no recordings. Its `recompute_headline.py`
+recomputes the headline AUROC and MAE values from the archived predictions.
 
 The Zenodo archive [10.5281/zenodo.22657054](https://doi.org/10.5281/zenodo.22657054) holds the
 outputs of the earlier pipeline, whose extractor was trained on the whole cohort. Its results are
